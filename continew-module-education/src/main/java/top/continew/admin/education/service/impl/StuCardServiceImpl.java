@@ -41,6 +41,7 @@ import top.continew.admin.education.model.resp.StuCardResp;
 import top.continew.admin.education.enums.AccountTypeEnum;
 import top.continew.admin.education.enums.TransactionDirectionEnum;
 import top.continew.admin.education.enums.TransactionTypeEnum;
+import top.continew.admin.education.enums.UserType;
 import top.continew.admin.education.service.StuCardService;
 
 import java.math.BigDecimal;
@@ -78,7 +79,8 @@ public class StuCardServiceImpl extends BaseServiceImpl<StuCardMapper, StuCardDO
 
         // 2. 查询学生的 PAID 课时账户（正常购买类型）
         LambdaQueryWrapper<AccountDO> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(AccountDO::getStudentId, req.getStuId())
+        queryWrapper.eq(AccountDO::getUserType, UserType.STUDENT.getValue())
+            .eq(AccountDO::getUserId, req.getStuId())
             .eq(AccountDO::getAccountType, AccountTypeEnum.PAID.getCode())
             .eq(AccountDO::getStatus, 1);
         AccountDO existingAccount = accountMapper.selectOne(queryWrapper);
@@ -112,8 +114,9 @@ public class StuCardServiceImpl extends BaseServiceImpl<StuCardMapper, StuCardDO
             transType = TransactionTypeEnum.BIND.getCode();
             originalBalance = BigDecimal.ZERO;
 
-            accountDO.setStudentId(req.getStuId());
-            accountDO.setStudentName(req.getStuName());
+            accountDO.setUserType(UserType.STUDENT.getValue());
+            accountDO.setUserId(req.getStuId());
+            accountDO.setUserName(req.getStuName());
             accountDO.setAccountType(AccountTypeEnum.PAID.getCode());
             accountDO.setBalance(req.getBalance());
             accountDO.setStatus(1);
@@ -130,8 +133,9 @@ public class StuCardServiceImpl extends BaseServiceImpl<StuCardMapper, StuCardDO
         BigDecimal newBalance = accountDO.getBalance();
         TransactionDO transactionDO = new TransactionDO();
         transactionDO.setAccountId(accountDO.getId());
-        transactionDO.setStudentId(req.getStuId());
-        transactionDO.setStudentName(req.getStuName());
+        transactionDO.setUserType(UserType.STUDENT.getValue());
+        transactionDO.setUserId(req.getStuId());
+        transactionDO.setUserName(req.getStuName());
         transactionDO.setCardTitle(req.getCardTitle());
         transactionDO.setTransType(transType);
         transactionDO.setDirection(TransactionDirectionEnum.CREDIT.getCode());
@@ -162,7 +166,9 @@ public class StuCardServiceImpl extends BaseServiceImpl<StuCardMapper, StuCardDO
         }
 
         LambdaQueryWrapper<AccountDO> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(AccountDO::getStudentId, stuId).eq(AccountDO::getStatus, 1);
+        queryWrapper.eq(AccountDO::getUserType, UserType.STUDENT.getValue())
+            .eq(AccountDO::getUserId, stuId)
+            .eq(AccountDO::getStatus, 1);
         List<AccountDO> accountList = accountMapper.selectList(queryWrapper);
 
         return accountList.stream().map(account -> {
@@ -177,7 +183,8 @@ public class StuCardServiceImpl extends BaseServiceImpl<StuCardMapper, StuCardDO
             return new ArrayList<>();
         }
         LambdaQueryWrapper<TransactionDO> qw = new LambdaQueryWrapper<>();
-        qw.eq(TransactionDO::getStudentId, stuId)
+        qw.eq(TransactionDO::getUserType, UserType.STUDENT.getValue())
+            .eq(TransactionDO::getUserId, stuId)
             .in(TransactionDO::getTransType, Arrays.asList(TransactionTypeEnum.BIND
                 .getCode(), TransactionTypeEnum.RECHARGE.getCode()))
             .ge(TransactionDO::getCreateTime, LocalDateTime.now().minusYears(1))

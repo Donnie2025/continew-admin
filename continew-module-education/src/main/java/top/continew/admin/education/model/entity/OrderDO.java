@@ -45,14 +45,19 @@ public class OrderDO extends BaseDO {
     private String orderNo;
 
     /**
-     * 学生ID
+     * 用户类型（student-学生 teacher-教师 admin-管理员）
      */
-    private Long studentId;
+    private String userType;
 
     /**
-     * 学生姓名（快照）
+     * 用户ID
      */
-    private String studentName;
+    private Long userId;
+
+    /**
+     * 用户姓名（快照）
+     */
+    private String userName;
 
     /**
      * 会员卡ID

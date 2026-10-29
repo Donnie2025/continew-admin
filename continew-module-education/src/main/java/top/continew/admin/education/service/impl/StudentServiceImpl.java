@@ -55,6 +55,7 @@ import top.continew.admin.education.util.InstitutionUtil;
 import top.continew.admin.education.client.ClassinClient;
 import top.continew.admin.education.model.entity.ClassinUserDO;
 import top.continew.admin.education.constant.ClassinConstants;
+import top.continew.admin.education.enums.UserType;
 
 import top.continew.starter.extension.crud.model.query.PageQuery;
 import top.continew.starter.extension.crud.model.resp.PageResp;
@@ -129,12 +130,13 @@ public class StudentServiceImpl extends BaseServiceImpl<StudentMapper, StudentDO
         List<Long> studentIds = students.stream().map(StudentResp::getId).collect(Collectors.toList());
         // 查询 PAID 类型账户余额
         List<AccountDO> paidAccounts = accountMapper.selectList(new LambdaQueryWrapper<AccountDO>()
-            .in(AccountDO::getStudentId, studentIds)
+            .eq(AccountDO::getUserType, UserType.STUDENT.getValue())
+            .in(AccountDO::getUserId, studentIds)
             .eq(AccountDO::getStatus, 1)
             .eq(AccountDO::getAccountType, "PAID"));
         Map<Long, BigDecimal> paidBalanceMap = paidAccounts.stream()
             .collect(Collectors.toMap(
-                AccountDO::getStudentId,
+                AccountDO::getUserId,
                 AccountDO::getBalance,
                 BigDecimal::add
             ));
@@ -148,11 +150,12 @@ public class StudentServiceImpl extends BaseServiceImpl<StudentMapper, StudentDO
         List<Long> studentIds = students.stream().map(StudentResp::getId).collect(Collectors.toList());
         // 只查询 PAID 类型的账户
         List<AccountDO> accounts = accountMapper.selectList(new LambdaQueryWrapper<AccountDO>()
-            .in(AccountDO::getStudentId, studentIds)
+            .eq(AccountDO::getUserType, UserType.STUDENT.getValue())
+            .in(AccountDO::getUserId, studentIds)
             .eq(AccountDO::getStatus, 1)
             .eq(AccountDO::getAccountType, "PAID"));
         Map<Long, List<StudentResp.CardBriefInfo>> cardMap = accounts.stream()
-            .collect(Collectors.groupingBy(AccountDO::getStudentId, Collectors.mapping(a -> StudentResp.CardBriefInfo
+            .collect(Collectors.groupingBy(AccountDO::getUserId, Collectors.mapping(a -> StudentResp.CardBriefInfo
                 .builder()
                 .cardName(a.getRemark())
                 .cardType(a.getAccountType())
@@ -470,7 +473,8 @@ public class StudentServiceImpl extends BaseServiceImpl<StudentMapper, StudentDO
         // 只统计 account_type 为 PAID 和 GIFT 的账户
         LocalDate today = LocalDate.now();
         List<AccountDO> accounts = accountMapper.selectList(new LambdaQueryWrapper<AccountDO>()
-            .eq(AccountDO::getStudentId, studentId)
+            .eq(AccountDO::getUserType, UserType.STUDENT.getValue())
+            .eq(AccountDO::getUserId, studentId)
             .eq(AccountDO::getStatus, 1)
             .in(AccountDO::getAccountType, "PAID", "GIFT"));
         int remaining = 0;
@@ -578,7 +582,8 @@ public class StudentServiceImpl extends BaseServiceImpl<StudentMapper, StudentDO
 
         // 3. 查询或创建学生的PAID账户
         AccountDO account = accountMapper.selectOne(Wrappers.lambdaQuery(AccountDO.class)
-            .eq(AccountDO::getStudentId, studentId)
+            .eq(AccountDO::getUserType, UserType.STUDENT.getValue())
+            .eq(AccountDO::getUserId, studentId)
             .eq(AccountDO::getAccountType, "PAID")
             .eq(AccountDO::getStatus, 1)
             .last("LIMIT 1"));
@@ -586,8 +591,9 @@ public class StudentServiceImpl extends BaseServiceImpl<StudentMapper, StudentDO
         if (account == null) {
             // 如果不存在PAID账户，创建一个
             account = new AccountDO();
-            account.setStudentId(studentId);
-            account.setStudentName(student.getName());
+            account.setUserType(UserType.STUDENT.getValue());
+            account.setUserId(studentId);
+            account.setUserName(student.getName());
             account.setAccountType("PAID");
             account.setBalance(BigDecimal.ZERO);
             account.setStatus(1);
@@ -626,8 +632,9 @@ public class StudentServiceImpl extends BaseServiceImpl<StudentMapper, StudentDO
         // 7. 记录交易流水
         TransactionDO transaction = new TransactionDO();
         transaction.setAccountId(account.getId());
-        transaction.setStudentId(studentId);
-        transaction.setStudentName(student.getName());
+        transaction.setUserType(UserType.STUDENT.getValue());
+        transaction.setUserId(studentId);
+        transaction.setUserName(student.getName());
         transaction.setCardTitle("PAID账户");
         transaction.setTransType(transType);
         transaction.setDirection(direction);
@@ -646,7 +653,8 @@ public class StudentServiceImpl extends BaseServiceImpl<StudentMapper, StudentDO
         // 查询该学生的所有交易记录，按时间倒序
         List<TransactionDO> transactions = transactionMapper.selectList(
             Wrappers.lambdaQuery(TransactionDO.class)
-                .eq(TransactionDO::getStudentId, studentId)
+                .eq(TransactionDO::getUserType, UserType.STUDENT.getValue())
+                .eq(TransactionDO::getUserId, studentId)
                 .orderByDesc(TransactionDO::getCreateTime)
         );
 
@@ -668,9 +676,10 @@ public class StudentServiceImpl extends BaseServiceImpl<StudentMapper, StudentDO
         resp.setCreateTime(transaction.getCreateTime());
         resp.setCreateUser(transaction.getCreateUser());
 
-        // 学生信息
-        resp.setStuId(transaction.getStudentId());
-        resp.setStuName(transaction.getStudentName());
+        // 用户信息
+        resp.setUserType(transaction.getUserType());
+        resp.setUserId(transaction.getUserId());
+        resp.setUserName(transaction.getUserName());
 
         // 卡片信息
         resp.setCardTitle(transaction.getCardTitle());

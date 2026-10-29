@@ -31,6 +31,7 @@ import top.continew.admin.education.mapper.OrderMapper;
 import top.continew.admin.education.mapper.AccountMapper;
 import top.continew.admin.education.mapper.TransactionMapper;
 import top.continew.admin.education.mapper.PaymentChannelMapper;
+import top.continew.admin.education.enums.UserType;
 import top.continew.admin.education.mapper.StudentMapper;
 import top.continew.admin.education.model.entity.AccountDO;
 import top.continew.admin.education.model.entity.CardDO;
@@ -117,13 +118,16 @@ public class OrderServiceImpl extends BaseServiceImpl<OrderMapper, OrderDO, Orde
 
         // 4. 查找或创建课时账户（同一学生每种 accountType 唯一）
         LambdaQueryWrapper<AccountDO> existCheck = new LambdaQueryWrapper<>();
-        existCheck.eq(AccountDO::getStudentId, stuId).eq(AccountDO::getAccountType, AccountTypeEnum.PAID.getCode());
+        existCheck.eq(AccountDO::getUserType, UserType.STUDENT.getValue())
+            .eq(AccountDO::getUserId, stuId)
+            .eq(AccountDO::getAccountType, AccountTypeEnum.PAID.getCode());
         AccountDO account = accountMapper.selectOne(existCheck);
         if (account == null) {
             // 不存在则创建待激活账户
             account = new AccountDO();
-            account.setStudentId(stuId);
-            account.setStudentName(stuName);
+            account.setUserType(UserType.STUDENT.getValue());
+            account.setUserId(stuId);
+            account.setUserName(stuName);
             account.setAccountType(AccountTypeEnum.PAID.getCode());
             account.setBalance(BigDecimal.ZERO);
             account.setExpireDate(null);
@@ -140,8 +144,9 @@ public class OrderServiceImpl extends BaseServiceImpl<OrderMapper, OrderDO, Orde
         // 6. 创建订单
         OrderDO order = new OrderDO();
         order.setOrderNo(orderNo);
-        order.setStudentId(stuId);
-        order.setStudentName(stuName);
+        order.setUserType(UserType.STUDENT.getValue());
+        order.setUserId(stuId);
+        order.setUserName(stuName);
         order.setCardId(card.getId());
         order.setCardTitle(card.getTitle());
         order.setOrderPrice(card.getPrice());
@@ -241,8 +246,9 @@ public class OrderServiceImpl extends BaseServiceImpl<OrderMapper, OrderDO, Orde
         // 5. 生成交易流水
         TransactionDO transaction = new TransactionDO();
         transaction.setAccountId(account.getId());
-        transaction.setStudentId(order.getStudentId());
-        transaction.setStudentName(order.getStudentName());
+        transaction.setUserType(order.getUserType());
+        transaction.setUserId(order.getUserId());
+        transaction.setUserName(order.getUserName());
         transaction.setCardTitle(order.getCardTitle());
         transaction.setTransType(TransactionTypeEnum.RECHARGE.getCode());
         transaction.setDirection(TransactionDirectionEnum.CREDIT.getCode());
@@ -293,7 +299,8 @@ public class OrderServiceImpl extends BaseServiceImpl<OrderMapper, OrderDO, Orde
 
         // 查询近1年内的订单，状态为 COMPLETED 或 PENDING
         LambdaQueryWrapper<OrderDO> queryWrapper = new LambdaQueryWrapper<>();
-        queryWrapper.eq(OrderDO::getStudentId, studentId)
+        queryWrapper.eq(OrderDO::getUserType, UserType.STUDENT.getValue())
+            .eq(OrderDO::getUserId, studentId)
             .in(OrderDO::getOrderStatus, Arrays.asList(OrderStatus.COMPLETED, OrderStatus.PENDING))
             .ge(OrderDO::getCreateTime, LocalDateTime.now().minusYears(1))
             .orderByDesc(OrderDO::getCreateTime)
@@ -304,8 +311,6 @@ public class OrderServiceImpl extends BaseServiceImpl<OrderMapper, OrderDO, Orde
         // 转换为响应对象，并关联查询会员卡的课时数
         return orders.stream().map(order -> {
             OrderResp resp = BeanUtil.copyProperties(order, OrderResp.class);
-            resp.setStudentId(order.getStudentId());
-            resp.setStudentName(order.getStudentName());
 
             // 查询会员卡信息获取课时数
             if (order.getCardId() != null) {

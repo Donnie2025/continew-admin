@@ -23,6 +23,7 @@ import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
 import top.continew.admin.common.context.UserContextHolder;
 import top.continew.admin.education.enums.AccountTypeEnum;
+import top.continew.admin.education.enums.UserType;
 import top.continew.admin.education.mapper.AccountMapper;
 import top.continew.admin.education.model.entity.AccountDO;
 import top.continew.admin.education.model.resp.AccountResp;
@@ -96,7 +97,8 @@ public class AccountServiceImpl implements AccountService {
     @Override
     public List<AccountResp> getStudentAccounts(Long studentId) {
         LambdaQueryWrapper<AccountDO> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(AccountDO::getStudentId, studentId)
+        wrapper.eq(AccountDO::getUserType, UserType.STUDENT.getValue())
+            .eq(AccountDO::getUserId, studentId)
             .eq(AccountDO::getStatus, 1)
             .orderByAsc(AccountDO::getAccountType);
 
@@ -110,7 +112,8 @@ public class AccountServiceImpl implements AccountService {
     @Override
     public AccountResp getStudentAccountByType(Long studentId, AccountTypeEnum accountType) {
         LambdaQueryWrapper<AccountDO> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(AccountDO::getStudentId, studentId)
+        wrapper.eq(AccountDO::getUserType, UserType.STUDENT.getValue())
+            .eq(AccountDO::getUserId, studentId)
             .eq(AccountDO::getAccountType, accountType.getCode())
             .eq(AccountDO::getStatus, 1)
             .last("LIMIT 1");
@@ -124,7 +127,8 @@ public class AccountServiceImpl implements AccountService {
      */
     private AccountDO findAccountWithBalance(Long studentId) {
         LambdaQueryWrapper<AccountDO> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(AccountDO::getStudentId, studentId)
+        wrapper.eq(AccountDO::getUserType, UserType.STUDENT.getValue())
+            .eq(AccountDO::getUserId, studentId)
             .eq(AccountDO::getStatus, 1)
             .gt(AccountDO::getBalance, BigDecimal.ZERO)
             .orderByDesc(AccountDO::getBalance)
@@ -138,7 +142,8 @@ public class AccountServiceImpl implements AccountService {
      */
     private AccountDO findLatestActiveAccount(Long studentId) {
         LambdaQueryWrapper<AccountDO> wrapper = new LambdaQueryWrapper<>();
-        wrapper.eq(AccountDO::getStudentId, studentId)
+        wrapper.eq(AccountDO::getUserType, UserType.STUDENT.getValue())
+            .eq(AccountDO::getUserId, studentId)
             .eq(AccountDO::getStatus, 1)
             .orderByDesc(AccountDO::getCreateTime)
             .last("LIMIT 1");
@@ -151,7 +156,8 @@ public class AccountServiceImpl implements AccountService {
      */
     private AccountDO createDefaultAccount(Long studentId) {
         AccountDO account = new AccountDO();
-        account.setStudentId(studentId);
+        account.setUserType(UserType.STUDENT.getValue());
+        account.setUserId(studentId);
         account.setAccountType("PAID");
         account.setBalance(BigDecimal.ZERO);
         account.setStatus(1);

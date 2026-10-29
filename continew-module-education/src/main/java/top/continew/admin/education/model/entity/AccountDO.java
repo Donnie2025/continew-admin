@@ -25,7 +25,7 @@ import java.math.BigDecimal;
 import java.time.LocalDate;
 
 /**
- * 学生课时账户实体
+ * 课时账户实体
  *
  * @author don
  * @since 2025/06/01
@@ -38,14 +38,19 @@ public class AccountDO extends BaseDO {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 学生ID
+     * 用户类型（student-学生 teacher-教师 admin-管理员）
      */
-    private Long studentId;
+    private String userType;
 
     /**
-     * 学生姓名（快照）
+     * 用户ID
      */
-    private String studentName;
+    private Long userId;
+
+    /**
+     * 用户姓名（快照）
+     */
+    private String userName;
 
     /**
      * 账户类型（PAID:正常购买 GIFT:赠送课时 LEAVE:请假课时 FREEZE:冻结账户）

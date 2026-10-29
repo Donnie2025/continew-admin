@@ -39,22 +39,22 @@ public class TransactionResp extends BaseResp {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 学生会员卡绑定表ID
+     * 用户类型（student-学生 teacher-教师 admin-管理员）
      */
-    @Schema(description = "学生会员卡绑定表ID")
-    private Long stuCardId;
+    @Schema(description = "用户类型")
+    private String userType;
 
     /**
-     * 学生ID
+     * 用户ID
      */
-    @Schema(description = "学生ID")
-    private Long stuId;
+    @Schema(description = "用户ID")
+    private Long userId;
 
     /**
-     * 学生姓名
+     * 用户姓名
      */
-    @Schema(description = "学生姓名")
-    private String stuName;
+    @Schema(description = "用户姓名")
+    private String userName;
 
     /**
      * 会员卡ID

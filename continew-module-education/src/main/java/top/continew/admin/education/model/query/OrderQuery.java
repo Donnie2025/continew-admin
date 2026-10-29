@@ -46,11 +46,11 @@ public class OrderQuery implements Serializable {
     private String orderNo;
 
     /**
-     * 学生姓名
+     * 用户姓名
      */
-    @Schema(description = "学生姓名")
-    @Query(type = QueryType.LIKE, columns = "student_name")
-    private String studentName;
+    @Schema(description = "用户姓名")
+    @Query(type = QueryType.LIKE, columns = "user_name")
+    private String userName;
 
     /**
      * 会员卡ID

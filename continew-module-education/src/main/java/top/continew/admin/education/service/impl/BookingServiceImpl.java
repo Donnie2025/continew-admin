@@ -33,6 +33,7 @@ import top.continew.admin.common.context.UserContextHolder;
 import top.continew.admin.education.constant.ClassinConstants;
 import top.continew.admin.education.enums.TransactionDirectionEnum;
 import top.continew.admin.education.enums.TransactionTypeEnum;
+import top.continew.admin.education.enums.UserType;
 import top.continew.admin.education.helper.ClassinHelper;
 import top.continew.admin.education.mapper.BookingMapper;
 import top.continew.admin.education.mapper.TransactionMapper;
@@ -628,8 +629,9 @@ public class BookingServiceImpl extends BaseServiceImpl<BookingMapper, BookingDO
             // 创建交易记录
             TransactionDO transaction = new TransactionDO();
             transaction.setAccountId(booking.getAccountId());
-            transaction.setStudentId(booking.getStudentId());
-            transaction.setStudentName(booking.getStudentName());
+            transaction.setUserType(UserType.STUDENT.getValue());
+            transaction.setUserId(booking.getStudentId());
+            transaction.setUserName(booking.getStudentName());
             transaction.setCardTitle(cardTitle);
             transaction.setTransType(TransactionTypeEnum.CONSUME.getCode());
             transaction.setDirection(TransactionDirectionEnum.DEBIT.getCode());
@@ -1735,8 +1737,9 @@ public class BookingServiceImpl extends BaseServiceImpl<BookingMapper, BookingDO
             // 4. 创建退款交易记录
             TransactionDO refundTransaction = new TransactionDO();
             refundTransaction.setAccountId(booking.getAccountId());
-            refundTransaction.setStudentId(booking.getStudentId());
-            refundTransaction.setStudentName(booking.getStudentName());
+            refundTransaction.setUserType(UserType.STUDENT.getValue());
+            refundTransaction.setUserId(booking.getStudentId());
+            refundTransaction.setUserName(booking.getStudentName());
             refundTransaction.setCardTitle(booking.getCardName());
             refundTransaction.setTransType(TransactionTypeEnum.CANCEL.getCode());
             refundTransaction.setDirection(TransactionDirectionEnum.CREDIT.getCode());
@@ -1978,7 +1981,8 @@ public class BookingServiceImpl extends BaseServiceImpl<BookingMapper, BookingDO
         try {
             // 查询该学生的所有有效账户（状态为1且余额>0）
             LambdaQueryWrapper<AccountDO> queryWrapper = new LambdaQueryWrapper<>();
-            queryWrapper.eq(AccountDO::getStudentId, studentId)
+            queryWrapper.eq(AccountDO::getUserType, UserType.STUDENT.getValue())
+                .eq(AccountDO::getUserId, studentId)
                 .eq(AccountDO::getStatus, 1) // 状态为有效
                 .gt(AccountDO::getBalance, BigDecimal.ZERO) // 余额大于0
                 .orderByDesc(AccountDO::getBalance) // 按余额降序排列

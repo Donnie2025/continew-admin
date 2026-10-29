@@ -496,7 +496,7 @@ public class LessonServiceImpl extends BaseServiceImpl<LessonMapper, LessonDO, L
         if ("lizhe".equals(course.getAgentCode())) {
             // 如果是 lizhe 代理，设置默认值
             if (req.getSeatNum() == null || req.getSeatNum() == 1) {
-                req.setSeatNum(12); // 教学形式：1对12
+                req.setSeatNum(6); // 教学形式：1对6
             }
             if (req.getDuration() == null) {
                 req.setDuration(180L); // 课堂时长：3小时 = 180分钟

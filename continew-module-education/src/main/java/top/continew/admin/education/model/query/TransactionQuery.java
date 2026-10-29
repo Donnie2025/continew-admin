@@ -39,11 +39,18 @@ public class TransactionQuery implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 学生ID
+     * 用户类型（student-学生 teacher-教师 admin-管理员）
      */
-    @Schema(description = "学生ID")
-    @Query(type = QueryType.EQ)
-    private Long studentId;
+    @Schema(description = "用户类型")
+    @Query(type = QueryType.EQ, columns = "user_type")
+    private String userType;
+
+    /**
+     * 用户ID
+     */
+    @Schema(description = "用户ID")
+    @Query(type = QueryType.EQ, columns = "user_id")
+    private Long userId;
 
     /**
      * 会员卡ID

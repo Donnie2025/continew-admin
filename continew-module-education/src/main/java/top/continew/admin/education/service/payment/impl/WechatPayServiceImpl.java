@@ -197,12 +197,12 @@ public class WechatPayServiceImpl implements WechatPayService {
                 log.info("========== 开始处理支付成功 ==========");
 
                 // 调用订单服务的确认订单方法，完成充值
-                // 注意：回调场景下没有用户上下文，需要临时设置学生ID作为操作用户
+                // 注意：回调场景下没有用户上下文，需要临时设置用户ID作为操作用户
                 try {
-                    // 临时设置用户上下文为订单的学生ID
+                    // 临时设置用户上下文为订单的用户ID
                     UserContext userContext = new UserContext();
-                    userContext.setId(order.getStudentId());
-                    userContext.setUsername(order.getStudentName());
+                    userContext.setId(order.getUserId());
+                    userContext.setUsername(order.getUserName());
                     UserContextHolder.setContext(userContext, false);
 
                     orderService.confirmOrder(order.getId());

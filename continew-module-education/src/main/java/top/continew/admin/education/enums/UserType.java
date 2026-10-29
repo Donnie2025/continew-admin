@@ -37,7 +37,12 @@ public enum UserType {
     /**
      * 教师
      */
-    TEACHER("teacher", "教师");
+    TEACHER("teacher", "教师"),
+
+    /**
+     * 管理员
+     */
+    ADMIN("admin", "管理员");
 
     /**
      * 类型值

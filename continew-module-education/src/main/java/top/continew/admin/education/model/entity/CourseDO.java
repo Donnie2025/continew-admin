@@ -73,7 +73,7 @@ public class CourseDO extends BaseDO {
     private Long courseSettingId;
 
     /**
-     * 状态（1：启用；2：禁用）
+     * 状态（0：已删除；1：启用；2：禁用）
      */
     private Integer status;
 

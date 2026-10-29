@@ -19,6 +19,7 @@ package top.continew.admin.education.service.impl;
 import cn.hutool.core.bean.BeanUtil;
 import cn.hutool.core.util.StrUtil;
 import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
@@ -194,8 +195,24 @@ public class CourseServiceImpl extends BaseServiceImpl<CourseMapper, CourseDO, C
 
     @Override
     public CourseDetailResp get(Long id) {
-        // 只获取班级基本信息，不查询关联的老师和学生（提升性能）
-        return super.get(id);
+        // 获取班级基本信息
+        CourseDetailResp detail = super.get(id);
+
+        // 检查是否已删除
+        CourseDO course = baseMapper.selectById(id);
+        if (course != null && course.getStatus() != null && course.getStatus() == 0) {
+            CheckUtils.throwIf(true, "班级已被删除");
+        }
+
+        return detail;
+    }
+
+    @Override
+    protected QueryWrapper<CourseDO> buildQueryWrapper(CourseQuery query) {
+        QueryWrapper<CourseDO> queryWrapper = super.buildQueryWrapper(query);
+        // 默认只查询未删除的数据（status != 0）
+        queryWrapper.ne("status", 0);
+        return queryWrapper;
     }
 
     @Override
@@ -302,6 +319,7 @@ public class CourseServiceImpl extends BaseServiceImpl<CourseMapper, CourseDO, C
         // 构建查询条件
         LambdaQueryWrapper<CourseDO> wrapper = Wrappers.lambdaQuery(CourseDO.class)
             .eq(CourseDO::getMainTeacherId, mainTeacherId)
+            .ne(CourseDO::getStatus, 0) // 排除已删除的班级
             .eq(CourseDO::getStatus, 1); // 只查询启用状态的班级
 
         // 如果提供了班级名称，添加模糊查询条件
@@ -387,6 +405,11 @@ public class CourseServiceImpl extends BaseServiceImpl<CourseMapper, CourseDO, C
         CourseDO course = baseMapper.selectById(id);
         CheckUtils.throwIfNull(course, "班级不存在");
 
+        // 检查是否已删除
+        if (course.getStatus() != null && course.getStatus() == 0) {
+            CheckUtils.throwIf(true, "班级已被删除");
+        }
+
         CourseResp resp = BeanUtil.copyProperties(course, CourseResp.class);
 
         // 统计教师和学生数量
@@ -421,6 +444,7 @@ public class CourseServiceImpl extends BaseServiceImpl<CourseMapper, CourseDO, C
         // 查询符合条件的课程：status=1, is_show=1, 且在指定的课程列表中
         LambdaQueryWrapper<CourseDO> wrapper = Wrappers.lambdaQuery(CourseDO.class)
             .in(CourseDO::getId, courseIds)
+            .ne(CourseDO::getStatus, 0)        // 排除已删除的课程
             .eq(CourseDO::getStatus, 1)        // 只查询启用状态的课程
             .eq(CourseDO::getIsShow, true)     // 只查询显示的课程
             .orderByDesc(CourseDO::getCreateTime); // 按创建时间倒序
@@ -491,5 +515,32 @@ public class CourseServiceImpl extends BaseServiceImpl<CourseMapper, CourseDO, C
         }
 
         return respList;
+    }
+
+    @Override
+    public void delete(List<Long> ids) {
+        log.info("开始软删除班级，班级IDs: {}", ids);
+
+        // 执行删除前置处理
+        this.beforeDelete(ids);
+
+        // 软删除：将 status 设置为 0（已删除状态）
+        for (Long id : ids) {
+            CourseDO course = baseMapper.selectById(id);
+            if (course != null) {
+                course.setStatus(0);
+                // updateById 会自动触发 MyBatis-Plus 的字段填充机制
+                // update_time 和 update_user 会通过 @TableField(fill = FieldFill.UPDATE) 自动填充
+                baseMapper.updateById(course);
+                log.info("软删除班级成功，班级ID: {}, 班级名称: {}", id, course.getName());
+            } else {
+                log.warn("班级不存在，无法删除，班级ID: {}", id);
+            }
+        }
+
+        // 执行删除后置处理
+        this.afterDelete(ids);
+
+        log.info("软删除班级完成，共处理 {} 条记录", ids.size());
     }
 }
