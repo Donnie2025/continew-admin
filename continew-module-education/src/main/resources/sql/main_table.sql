@@ -49,6 +49,7 @@ CREATE TABLE `edu_teacher` (
   `brief_intro` varchar(256) DEFAULT NULL COMMENT '简介',
   `description` varchar(1024) DEFAULT NULL COMMENT '描述',
   `group_name` varchar(100) DEFAULT NULL COMMENT '所属组',
+  `capability` varchar(256) DEFAULT NULL COMMENT '教学能力标签（Hao-1对1, Group-1对多, ClassIn-ClassIn教室，逗号分隔）',
   `show_salary` tinyint(1) NOT NULL DEFAULT 0 COMMENT '是否在教师端展示工资（0：不展示；1：展示）',
   `sort`        int          NOT NULL DEFAULT 999        COMMENT '排序',
   `status`         tinyint(1)   UNSIGNED NOT NULL DEFAULT 1 COMMENT '状态（0：已删除；1：启用；2：禁用）',
@@ -78,8 +79,31 @@ CREATE TABLE `edu_teacher_payment` (
   `update_user` bigint(20) DEFAULT NULL COMMENT '修改人',
   PRIMARY KEY (`id`),
   KEY `idx_teacher_id` (`teacher_id`),
-  CONSTRAINT `fk_teacher_payment_teacher` FOREIGN KEY (`teacher_id`) REFERENCES `edu_teacher` (`id`),
+  CONSTRAINT `fk_teacher_payment_teacher` FOREIGN KEY (`teacher_id`) REFERENCES `edu_teacher` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='教师收款信息表';
+
+CREATE TABLE `edu_teacher_agent` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT 'ID',
+  `teacher_id` bigint(20) NOT NULL COMMENT '教师ID',
+  `teacher_name` varchar(50) DEFAULT NULL COMMENT '教师姓名（冗余字段）',
+  `agent_code` varchar(50) NOT NULL COMMENT '代理商编码',
+  `sort` int NOT NULL DEFAULT 999 COMMENT '排序',
+  `status` tinyint(1) UNSIGNED NOT NULL DEFAULT 1 COMMENT '状态（1：启用；0：禁用）',
+  `is_admin` tinyint(1) NOT NULL DEFAULT 0 COMMENT '是否为代理商管理员（0：否；1：是）',
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `create_user` bigint(20) NOT NULL COMMENT '创建人',
+  `update_user` bigint(20) DEFAULT NULL COMMENT '修改人',
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_teacher_agent` (`teacher_id`, `agent_code`),
+  KEY `idx_teacher_id` (`teacher_id`),
+  KEY `idx_agent_code` (`agent_code`),
+  KEY `idx_status` (`status`),
+  KEY `idx_agent_admin_status` (`agent_code`, `is_admin`, `status`),
+  KEY `idx_teacher_admin` (`teacher_id`, `is_admin`, `status`),
+  CONSTRAINT `fk_teacher_agent_teacher` FOREIGN KEY (`teacher_id`) REFERENCES `edu_teacher` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_teacher_agent_agent` FOREIGN KEY (`agent_code`) REFERENCES `edu_agent` (`code`) ON DELETE CASCADE
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='教师-代理商关联表';
 
 CREATE TABLE `edu_slot` (
    `id`  bigint(20)   NOT NULL AUTO_INCREMENT     COMMENT 'ID',
@@ -604,3 +628,40 @@ CREATE TABLE `edu_favorite` (
   KEY `idx_student_type_status` (`student_id`, `resource_type`, `status`),
   CONSTRAINT `fk_favorite_student` FOREIGN KEY (`student_id`) REFERENCES `edu_student` (`id`) ON DELETE CASCADE
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_unicode_ci COMMENT='学生收藏表';
+
+-- ================================
+-- 课程固定时间表
+-- 用途：记录每个课程的固定上课时间安排
+-- 示例：某课程每周日下午1点半上课，每节课3小时，需要录课，上台人数6人
+-- ================================
+CREATE TABLE `edu_course_schedule` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT '主键ID',
+  `course_id` bigint(20) NOT NULL COMMENT '课程ID，关联edu_course表',
+  `course_name` varchar(100) DEFAULT NULL COMMENT '课程名称（冗余字段）',
+  `teacher_id` bigint(20) DEFAULT NULL COMMENT '授课教师ID，关联edu_teacher表',
+  `teacher_name` varchar(50) DEFAULT NULL COMMENT '授课教师姓名（冗余字段）',
+  `week_day` tinyint(1) NOT NULL COMMENT '星期几（1-周一, 2-周二, 3-周三, 4-周四, 5-周五, 6-周六, 7-周日）',
+  `start_time` time NOT NULL COMMENT '上课时间（格式：HH:mm:ss，例如：13:30:00）',
+  `duration_minutes` int NOT NULL DEFAULT 60 COMMENT '课程时长（分钟，例如：25表示25分钟，180表示3小时）',
+  `enable_recording` tinyint(1) NOT NULL DEFAULT 0 COMMENT '是否录课（0：不录课；1：录课）',
+  `on_stage` int DEFAULT NULL COMMENT '台上人数（People on Stage，可以上台互动的学生数量）',
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注说明',
+  `sort` int NOT NULL DEFAULT 999 COMMENT '排序（同一课程可能有多个时间段）',
+  `status` tinyint(1) UNSIGNED NOT NULL DEFAULT 1 COMMENT '状态（0：已删除；1：启用；2：禁用）',
+  `create_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` datetime NOT NULL DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `create_user` bigint(20) NOT NULL COMMENT '创建人',
+  `update_user` bigint(20) DEFAULT NULL COMMENT '修改人',
+  PRIMARY KEY (`id`),
+  KEY `idx_course_id` (`course_id`),
+  KEY `idx_teacher_id` (`teacher_id`),
+  KEY `idx_week_day` (`week_day`),
+  KEY `idx_status` (`status`),
+  KEY `idx_course_weekday` (`course_id`, `week_day`, `status`),
+  CONSTRAINT `fk_course_schedule_course` FOREIGN KEY (`course_id`) REFERENCES `edu_course` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_course_schedule_teacher` FOREIGN KEY (`teacher_id`) REFERENCES `edu_teacher` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='课程固定时间表';
+
+-- 示例数据插入（假设课程ID=1，教师"李哲"ID=10）
+-- INSERT INTO `edu_course_schedule` (`course_id`, `course_name`, `teacher_id`, `teacher_name`, `week_day`, `start_time`, `duration_minutes`, `enable_recording`, `on_stage`, `remark`, `create_user`)
+-- VALUES (1, '优言绘本共读(K1-1)', 10, '李哲', 7, '13:30:00', 180, 1, 6, '每周日下午课程', 1);

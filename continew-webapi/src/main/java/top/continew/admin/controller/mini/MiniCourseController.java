@@ -18,15 +18,24 @@ package top.continew.admin.controller.mini;
 
 import cn.dev33.satoken.annotation.SaIgnore;
 import cn.dev33.satoken.stp.StpUtil;
+import cn.hutool.core.util.StrUtil;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
 import jakarta.validation.Valid;
 import lombok.RequiredArgsConstructor;
+import lombok.extern.slf4j.Slf4j;
 
+import org.springframework.transaction.annotation.Transactional;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
 
+import top.continew.admin.common.satoken.StpMiniUtil;
+import top.continew.admin.education.mapper.TeacherAgentMapper;
+import top.continew.admin.education.model.entity.TeacherAgentDO;
 import top.continew.admin.education.model.req.BatchLessonReq;
+import top.continew.admin.education.model.req.CourseReq;
 import top.continew.admin.education.model.req.CourseStudentReq;
 import top.continew.admin.education.model.req.CourseTeacherReq;
 import top.continew.admin.education.model.req.LessonReq;
@@ -38,6 +47,7 @@ import top.continew.admin.education.service.CourseService;
 import top.continew.admin.education.service.CourseStudentService;
 import top.continew.admin.education.service.CourseTeacherService;
 import top.continew.admin.education.service.LessonService;
+import top.continew.starter.core.exception.BadRequestException;
 
 import java.util.List;
 
@@ -47,10 +57,11 @@ import java.util.List;
  * @author don
  * @since 2025/11/16
  */
+@Slf4j
 @Tag(name = "小程序班级管理 API")
 @Validated
 @RestController
-@RequestMapping("/mini/course")
+@RequestMapping("/api/mini/course")
 @RequiredArgsConstructor
 @SaIgnore
 public class MiniCourseController {
@@ -59,6 +70,212 @@ public class MiniCourseController {
     private final CourseTeacherService courseTeacherService;
     private final CourseStudentService courseStudentService;
     private final LessonService lessonService;
+    private final TeacherAgentMapper teacherAgentMapper;
+
+    /**
+     * 获取当前用户 agent_code 下的教室列表（教室管理功能）
+     *
+     * @param name 教室名称（可选，用于搜索）
+     * @return 教室列表
+     */
+    @Operation(summary = "获取教室列表", description = "获取当前登录用户agent_code下的所有教室，支持按教室名搜索")
+    @GetMapping
+    public List<CourseResp> listCoursesByAgentCode(@RequestParam(required = false) String name) {
+        log.info("获取教室列表，搜索条件: name={}", name);
+
+        // 获取当前登录用户ID
+        Long currentTeacherId = StpMiniUtil.getLoginIdAsLong();
+        log.info("当前登录教师ID: {}", currentTeacherId);
+
+        // 获取当前教师的 agent_code（获取第一个管理员身份的代理商关联）
+        LambdaQueryWrapper<TeacherAgentDO> wrapper = Wrappers
+            .lambdaQuery(TeacherAgentDO.class)
+            .eq(TeacherAgentDO::getTeacherId, currentTeacherId)
+            .eq(TeacherAgentDO::getIsAdmin, 1)  // 必须是管理员
+            .eq(TeacherAgentDO::getStatus, 1)
+            .last("LIMIT 1");
+
+        TeacherAgentDO relation = teacherAgentMapper.selectOne(wrapper);
+
+        if (relation == null) {
+            log.warn("教师ID {} 没有管理员权限，返回空列表", currentTeacherId);
+            throw new BadRequestException("您没有管理员权限");
+        }
+
+        String agentCode = relation.getAgentCode();
+        log.info("当前教师的agent_code: {}", agentCode);
+
+        // 调用 Service 查询该 agent_code 下的所有教室
+        return courseService.listByAgentCode(agentCode, name);
+    }
+
+    /**
+     * 创建教室（教室管理功能）
+     *
+     * @param req 教室创建请求参数
+     * @return 教室ID
+     */
+    @Operation(summary = "创建教室", description = "创建教室并关联教师和学生（自动设置当前用户的agent_code）")
+    @PostMapping
+    @Transactional(rollbackFor = Exception.class)
+    public Long createCourse(@Valid @RequestBody CourseReq req) {
+        log.info("创建教室，请求参数: {}", req);
+
+        // 获取当前登录用户ID
+        Long currentTeacherId = StpMiniUtil.getLoginIdAsLong();
+        log.info("当前登录教师ID: {}", currentTeacherId);
+
+        // 获取当前教师的 agent_code（获取第一个管理员身份的代理商关联）
+        LambdaQueryWrapper<TeacherAgentDO> wrapper = Wrappers
+            .lambdaQuery(TeacherAgentDO.class)
+            .eq(TeacherAgentDO::getTeacherId, currentTeacherId)
+            .eq(TeacherAgentDO::getIsAdmin, 1)  // 必须是管理员
+            .eq(TeacherAgentDO::getStatus, 1)
+            .last("LIMIT 1");
+
+        TeacherAgentDO relation = teacherAgentMapper.selectOne(wrapper);
+
+        if (relation == null) {
+            log.warn("教师ID {} 没有管理员权限", currentTeacherId);
+            throw new BadRequestException("您没有管理员权限");
+        }
+
+        String agentCode = relation.getAgentCode();
+        log.info("当前教师的agent_code: {}", agentCode);
+
+        // 自动设置 agentCode
+        req.setAgentCode(agentCode);
+
+        // 创建教室
+        Long courseId = courseService.create(req);
+        log.info("教室创建成功，教室ID: {}", courseId);
+
+        // 保存教师关联关系
+        if (req.getTeacherIds() != null && !req.getTeacherIds().isEmpty()) {
+            CourseTeacherReq teacherReq = new CourseTeacherReq();
+            teacherReq.setCourseId(courseId);
+            teacherReq.setTeacherIds(req.getTeacherIds());
+            courseTeacherService.addTeachersToCourse(teacherReq);
+            log.info("教室 {} 关联教师成功，教师数量: {}", courseId, req.getTeacherIds().size());
+        }
+
+        // 保存学生关联关系
+        if (req.getStudentIds() != null && !req.getStudentIds().isEmpty()) {
+            CourseStudentReq studentReq = new CourseStudentReq();
+            studentReq.setCourseId(courseId);
+            studentReq.setStudentIds(req.getStudentIds());
+            courseStudentService.addStudentsToCourse(studentReq);
+            log.info("教室 {} 关联学生成功，学生数量: {}", courseId, req.getStudentIds().size());
+        }
+
+        return courseId;
+    }
+
+    /**
+     * 更新教室（教室管理功能）
+     *
+     * @param id  教室ID
+     * @param req 教室更新请求参数
+     */
+    @Operation(summary = "更新教室", description = "更新教室信息并更新教师和学生关联关系")
+    @PutMapping("/{id}")
+    @Transactional(rollbackFor = Exception.class)
+    public void updateCourse(@PathVariable Long id, @Valid @RequestBody CourseReq req) {
+        log.info("更新教室，教室ID: {}, 请求参数: {}", id, req);
+
+        // 获取当前登录用户ID
+        Long currentTeacherId = StpMiniUtil.getLoginIdAsLong();
+        log.info("当前登录教师ID: {}", currentTeacherId);
+
+        // 获取当前教师的 agent_code（验证权限）
+        LambdaQueryWrapper<TeacherAgentDO> wrapper = Wrappers
+            .lambdaQuery(TeacherAgentDO.class)
+            .eq(TeacherAgentDO::getTeacherId, currentTeacherId)
+            .eq(TeacherAgentDO::getIsAdmin, 1)  // 必须是管理员
+            .eq(TeacherAgentDO::getStatus, 1)
+            .last("LIMIT 1");
+
+        TeacherAgentDO relation = teacherAgentMapper.selectOne(wrapper);
+
+        if (relation == null) {
+            log.warn("教师ID {} 没有管理员权限", currentTeacherId);
+            throw new BadRequestException("您没有管理员权限");
+        }
+
+        String agentCode = relation.getAgentCode();
+
+        // 验证教室是否属于当前 agent_code（安全检查）
+        CourseResp existingCourse = courseService.getById(id);
+        if (!agentCode.equals(existingCourse.getAgentCode())) {
+            log.warn("教师 {} 尝试更新不属于自己代理商的教室 {}", currentTeacherId, id);
+            throw new BadRequestException("无权操作该教室");
+        }
+
+        // 更新教室基本信息
+        courseService.update(req, id);
+        log.info("教室基本信息更新成功，教室ID: {}", id);
+
+        // 更新教师关联关系
+        if (req.getTeacherIds() != null) {
+            CourseTeacherReq teacherReq = new CourseTeacherReq();
+            teacherReq.setCourseId(id);
+            teacherReq.setTeacherIds(req.getTeacherIds());
+            courseTeacherService.addTeachersToCourse(teacherReq);
+            log.info("教室 {} 教师关联关系更新成功，教师数量: {}", id, req.getTeacherIds().size());
+        }
+
+        // 更新学生关联关系
+        if (req.getStudentIds() != null) {
+            CourseStudentReq studentReq = new CourseStudentReq();
+            studentReq.setCourseId(id);
+            studentReq.setStudentIds(req.getStudentIds());
+            courseStudentService.addStudentsToCourse(studentReq);
+            log.info("教室 {} 学生关联关系更新成功，学生数量: {}", id, req.getStudentIds().size());
+        }
+    }
+
+    /**
+     * 删除教室（教室管理功能）
+     *
+     * @param id 教室ID
+     */
+    @Operation(summary = "删除教室", description = "删除教室（软删除，验证agent_code权限）")
+    @DeleteMapping("/{id}")
+    public void deleteCourse(@PathVariable Long id) {
+        log.info("删除教室，教室ID: {}", id);
+
+        // 获取当前登录用户ID
+        Long currentTeacherId = StpMiniUtil.getLoginIdAsLong();
+        log.info("当前登录教师ID: {}", currentTeacherId);
+
+        // 获取当前教师的 agent_code（验证权限）
+        LambdaQueryWrapper<TeacherAgentDO> wrapper = Wrappers
+            .lambdaQuery(TeacherAgentDO.class)
+            .eq(TeacherAgentDO::getTeacherId, currentTeacherId)
+            .eq(TeacherAgentDO::getIsAdmin, 1)  // 必须是管理员
+            .eq(TeacherAgentDO::getStatus, 1)
+            .last("LIMIT 1");
+
+        TeacherAgentDO relation = teacherAgentMapper.selectOne(wrapper);
+
+        if (relation == null) {
+            log.warn("教师ID {} 没有管理员权限", currentTeacherId);
+            throw new BadRequestException("您没有管理员权限");
+        }
+
+        String agentCode = relation.getAgentCode();
+
+        // 验证教室是否属于当前 agent_code（安全检查）
+        CourseResp existingCourse = courseService.getById(id);
+        if (!agentCode.equals(existingCourse.getAgentCode())) {
+            log.warn("教师 {} 尝试删除不属于自己代理商的教室 {}", currentTeacherId, id);
+            throw new BadRequestException("无权操作该教室");
+        }
+
+        // 执行软删除
+        courseService.delete(java.util.Collections.singletonList(id));
+        log.info("教室删除成功，教室ID: {}", id);
+    }
 
     /**
      * 获取班主任的班级列表（支持按班级名搜索）

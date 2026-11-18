@@ -90,4 +90,22 @@ public class MiniLoginResp implements Serializable {
      */
     @Schema(description = "是否为新用户（首次登录）", example = "true")
     private Boolean isNewUser;
+
+    /**
+     * 教师能力（仅教师类型有效）
+     */
+    @Schema(description = "教师能力", example = "Hao,Group,ClassIn")
+    private String capability;
+
+    /**
+     * 所属代理商编码列表（仅教师类型有效）
+     */
+    @Schema(description = "所属代理商编码列表", example = "[\"AGENT001\", \"AGENT002\"]")
+    private java.util.List<String> agentCodes;
+
+    /**
+     * 管理员代理商编码列表（仅教师类型有效）
+     */
+    @Schema(description = "管理员代理商编码列表", example = "[\"AGENT001\"]")
+    private java.util.List<String> adminAgentCodes;
 }

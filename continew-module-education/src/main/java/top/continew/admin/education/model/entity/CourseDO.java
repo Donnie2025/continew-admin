@@ -98,6 +98,11 @@ public class CourseDO extends BaseDO {
     private String materialName;
 
     /**
+     * 排序
+     */
+    private Integer sort;
+
+    /**
      * 备注
      */
     private String remark;

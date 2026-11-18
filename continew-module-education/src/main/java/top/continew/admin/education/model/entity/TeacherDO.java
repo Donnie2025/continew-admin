@@ -106,6 +106,11 @@ public class TeacherDO extends BaseDO {
     private String groupName;
 
     /**
+     * 教学能力标签（Hao-1对1, Group-1对多, ClassIn-ClassIn教室，逗号分隔）
+     */
+    private String capability;
+
+    /**
      * 是否在教师端展示工资（0：不展示；1：展示）
      */
     private Integer showSalary;

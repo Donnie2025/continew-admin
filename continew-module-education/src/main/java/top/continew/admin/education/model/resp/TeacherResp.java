@@ -129,6 +129,12 @@ public class TeacherResp extends BaseResp {
     private String groupName;
 
     /**
+     * 教学能力标签（Hao-1对1, Group-1对多, ClassIn-ClassIn教室，逗号分隔）
+     */
+    @Schema(description = "教学能力标签", example = "Hao,Group")
+    private String capability;
+
+    /**
      * 是否在教师端展示工资（0：不展示；1：展示）
      */
     @Schema(description = "是否在教师端展示工资（0：不展示；1：展示）")
@@ -163,4 +169,16 @@ public class TeacherResp extends BaseResp {
      */
     @Schema(description = "是否已收藏")
     private Boolean isFavorite;
+
+    /**
+     * 所属代理商编码列表
+     */
+    @Schema(description = "所属代理商编码列表")
+    private java.util.List<String> agentCodes;
+
+    /**
+     * 管理员代理商编码列表
+     */
+    @Schema(description = "管理员代理商编码列表")
+    private java.util.List<String> adminAgentCodes;
 }

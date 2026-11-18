@@ -80,6 +80,7 @@ public class MiniAuthServiceImpl implements MiniAuthService {
     private final InstitutionService institutionService;
     private final StringRedisTemplate stringRedisTemplate;
     private final SmsService smsService;
+    private final top.continew.admin.education.mapper.TeacherAgentMapper teacherAgentMapper;
 
     @Value("${wechat.miniprogram.app-id:}")
     private String appId;
@@ -236,7 +237,9 @@ public class MiniAuthServiceImpl implements MiniAuthService {
                 .getPhone(), userType, token, verifyLoginId);
 
             // 5. 返回登录响应
-            String displayName, nickname, avatarUrl, phone, email;
+            String displayName, nickname, avatarUrl, phone, email, capability;
+            java.util.List<String> agentCodes = null;
+            java.util.List<String> adminAgentCodes = null;
 
             if (UserType.TEACHER.getValue().equals(userType)) {
                 displayName = StrUtil.isNotBlank(teacher.getName()) ? teacher.getName() : "教师";
@@ -246,6 +249,27 @@ public class MiniAuthServiceImpl implements MiniAuthService {
                     : "/assets/images/default.jpeg";
                 phone = teacher.getPhone();
                 email = teacher.getEmail();
+                capability = teacher.getCapability(); // 获取教师能力
+
+                // 查询教师的代理商信息
+                com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper<top.continew.admin.education.model.entity.TeacherAgentDO> wrapper =
+                    com.baomidou.mybatisplus.core.toolkit.Wrappers.lambdaQuery(top.continew.admin.education.model.entity.TeacherAgentDO.class)
+                    .eq(top.continew.admin.education.model.entity.TeacherAgentDO::getTeacherId, teacher.getId())
+                    .eq(top.continew.admin.education.model.entity.TeacherAgentDO::getStatus, 1)
+                    .orderByAsc(top.continew.admin.education.model.entity.TeacherAgentDO::getSort);
+
+                java.util.List<top.continew.admin.education.model.entity.TeacherAgentDO> relations = teacherAgentMapper.selectList(wrapper);
+
+                agentCodes = relations.stream()
+                    .map(top.continew.admin.education.model.entity.TeacherAgentDO::getAgentCode)
+                    .collect(java.util.stream.Collectors.toList());
+
+                adminAgentCodes = relations.stream()
+                    .filter(r -> r.getIsAdmin() != null && r.getIsAdmin() == 1)
+                    .map(top.continew.admin.education.model.entity.TeacherAgentDO::getAgentCode)
+                    .collect(java.util.stream.Collectors.toList());
+
+                log.info("教师登录 - capability: {}, agentCodes: {}, adminAgentCodes: {}", capability, agentCodes, adminAgentCodes);
             } else {
                 displayName = StrUtil.isNotBlank(student.getName()) ? student.getName() : "用户";
                 nickname = student.getNickname();
@@ -254,6 +278,7 @@ public class MiniAuthServiceImpl implements MiniAuthService {
                     : "/assets/images/default.jpeg";
                 phone = student.getPhone();
                 email = student.getEmail();
+                capability = null; // 学生没有 capability
             }
 
             return MiniLoginResp.builder()
@@ -265,6 +290,9 @@ public class MiniAuthServiceImpl implements MiniAuthService {
                 .phone(phone)
                 .email(email)
                 .userType(userType)
+                .capability(capability)
+                .agentCodes(agentCodes)
+                .adminAgentCodes(adminAgentCodes)
                 .build();
 
         } catch (Exception e) {
@@ -351,7 +379,7 @@ public class MiniAuthServiceImpl implements MiniAuthService {
             }
 
             // 6. 返回登录响应
-            String displayName, nickname, avatarUrl, phone, email;
+            String displayName, nickname, avatarUrl, phone, email, capability;
             if (UserType.TEACHER.getValue().equals(userType)) {
                 displayName = StrUtil.isNotBlank(teacher.getName()) ? teacher.getName() : "教师";
                 nickname = teacher.getName();
@@ -360,6 +388,8 @@ public class MiniAuthServiceImpl implements MiniAuthService {
                     : "/assets/images/default.jpeg";
                 phone = teacher.getPhone();
                 email = teacher.getEmail();
+                capability = teacher.getCapability(); // 获取教师能力
+                log.info("教师短信登录 - capability: {}", capability);
             } else {
                 displayName = StrUtil.isNotBlank(student.getName()) ? student.getName() : "用户";
                 nickname = student.getNickname();
@@ -368,6 +398,7 @@ public class MiniAuthServiceImpl implements MiniAuthService {
                     : "/assets/images/default.jpeg";
                 phone = student.getPhone();
                 email = student.getEmail();
+                capability = null; // 学生没有 capability
             }
 
             return MiniLoginResp.builder()
@@ -379,6 +410,7 @@ public class MiniAuthServiceImpl implements MiniAuthService {
                 .phone(phone)
                 .email(email)
                 .userType(userType)
+                .capability(capability)
                 .build();
 
         } catch (Exception e) {

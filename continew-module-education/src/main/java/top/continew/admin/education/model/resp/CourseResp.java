@@ -127,8 +127,20 @@ public class CourseResp extends BaseResp {
     private String materialName;
 
     /**
+     * 排序
+     */
+    @Schema(description = "排序")
+    private Integer sort;
+
+    /**
      * 备注
      */
     @Schema(description = "备注")
     private String remark;
+
+    /**
+     * 课程固定时间列表
+     */
+    @Schema(description = "课程固定时间列表")
+    private java.util.List<CourseScheduleResp> schedules;
 }

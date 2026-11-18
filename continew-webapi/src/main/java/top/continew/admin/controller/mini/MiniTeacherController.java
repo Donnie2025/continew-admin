@@ -24,8 +24,10 @@ import org.slf4j.Logger;
 import org.slf4j.LoggerFactory;
 import org.springframework.validation.annotation.Validated;
 import org.springframework.web.bind.annotation.*;
+import top.continew.admin.common.satoken.StpMiniUtil;
 import top.continew.admin.education.model.query.SlotQuery;
 import top.continew.admin.education.model.req.TeacherRegisterReq;
+import top.continew.admin.education.model.req.TeacherReq;
 import top.continew.admin.education.model.resp.SlotResp;
 import top.continew.admin.education.model.resp.TeacherResp;
 import top.continew.admin.education.model.resp.TeacherPublicResp;
@@ -34,6 +36,8 @@ import top.continew.admin.education.service.FavoriteService;
 import top.continew.admin.education.service.SlotService;
 import top.continew.admin.education.service.TeacherService;
 import top.continew.starter.web.model.R;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
+import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 
 import java.time.LocalDate;
 import java.time.format.DateTimeFormatter;
@@ -60,6 +64,7 @@ public class MiniTeacherController {
     private final SlotService slotService;
     private final BookingService bookingService;
     private final FavoriteService favoriteService;
+    private final top.continew.admin.education.mapper.TeacherAgentMapper teacherAgentMapper;
 
     @SaIgnore
     @GetMapping("/active")
@@ -292,7 +297,7 @@ public class MiniTeacherController {
     @SaIgnore
     @PostMapping("/register")
     @Operation(summary = "教师注册", description = "新教师提交注册申请")
-    public R<Long> register(@Validated @RequestBody TeacherRegisterReq req) {
+    public R<String> register(@Validated @RequestBody TeacherRegisterReq req) {
         log.info("教师注册请求: 姓名={}, 手机号={}", req.getName(), req.getPhone());
 
         try {
@@ -305,6 +310,106 @@ public class MiniTeacherController {
         } catch (Exception e) {
             log.error("教师注册异常", e);
             return R.fail("500", "注册失败，请稍后重试");
+        }
+    }
+
+    // ==================== 课堂教师管理 API ====================
+
+    @PostMapping
+    @Operation(summary = "创建教师", description = "在课堂中创建新教师，保存到edu_teacher和edu_teacher_agent表")
+    public R<Long> createTeacher(@Validated @RequestBody TeacherReq req) {
+        log.info("创建教师请求: 姓名={}, 手机号={}, 代理商={}", req.getName(), req.getPhone(), req.getAgentCodes());
+
+        try {
+            Long teacherId = teacherService.create(req);
+            log.info("创建教师成功, ID: {}", teacherId);
+            return R.ok(teacherId);
+        } catch (RuntimeException e) {
+            log.error("创建教师失败: {}", e.getMessage());
+            return R.fail("400", e.getMessage());
+        } catch (Exception e) {
+            log.error("创建教师异常", e);
+            return R.fail("500", "创建失败，请稍后重试");
+        }
+    }
+
+    @GetMapping
+    @Operation(summary = "查询教师列表", description = "查询课堂教师列表，仅返回当前用户所属代理商的教师")
+    public R<List<TeacherResp>> listTeachers(@RequestParam(required = false) String name) {
+        log.info("查询教师列表: name={}", name);
+
+        try {
+            // 获取当前登录教师的ID（使用 StpMiniUtil）
+            Long teacherId = StpMiniUtil.getLoginIdAsLong();
+
+            // 获取当前教师的信息，从中获取agentCode
+            top.continew.admin.education.model.entity.TeacherDO currentTeacher = teacherService.getById(teacherId);
+
+            if (currentTeacher == null) {
+                log.error("未找到当前登录教师信息, teacherId={}", teacherId);
+                return R.fail("401", "用户信息不存在");
+            }
+
+            // 从 edu_teacher_agent 表查询当前教师关联的代理商列表（仅查询 is_admin=1 的记录）
+            LambdaQueryWrapper<top.continew.admin.education.model.entity.TeacherAgentDO> wrapper = Wrappers
+                .lambdaQuery(top.continew.admin.education.model.entity.TeacherAgentDO.class)
+                .eq(top.continew.admin.education.model.entity.TeacherAgentDO::getTeacherId, teacherId)
+                .eq(top.continew.admin.education.model.entity.TeacherAgentDO::getStatus, 1)
+                .eq(top.continew.admin.education.model.entity.TeacherAgentDO::getIsAdmin, 1);
+
+            List<top.continew.admin.education.model.entity.TeacherAgentDO> relations = teacherAgentMapper.selectList(wrapper);
+
+            if (relations == null || relations.isEmpty()) {
+                log.warn("当前教师未关联任何代理商或不是管理员, teacherId={}", teacherId);
+                return R.ok(new ArrayList<>());
+            }
+
+            // 使用第一个代理商编码查询（假设教师主要属于第一个代理商）
+            String agentCode = relations.get(0).getAgentCode();
+            log.info("使用代理商编码查询教师列表: agentCode={}", agentCode);
+
+            List<TeacherResp> teachers = teacherService.listByAgentCode(agentCode, name);
+            log.info("查询教师列表成功, 数量: {}", teachers.size());
+            return R.ok(teachers);
+        } catch (Exception e) {
+            log.error("查询教师列表失败", e);
+            return R.fail("500", "查询失败");
+        }
+    }
+
+    @PutMapping("/{id}")
+    @Operation(summary = "更新教师", description = "更新教师信息")
+    public R<Void> updateTeacher(@PathVariable Long id, @Validated @RequestBody TeacherReq req) {
+        log.info("更新教师请求: ID={}, 姓名={}, 手机号={}", id, req.getName(), req.getPhone());
+
+        try {
+            teacherService.update(req, id);
+            log.info("更新教师成功, ID: {}", id);
+            return R.ok();
+        } catch (RuntimeException e) {
+            log.error("更新教师失败: {}", e.getMessage());
+            return R.fail("400", e.getMessage());
+        } catch (Exception e) {
+            log.error("更新教师异常", e);
+            return R.fail("500", "更新失败，请稍后重试");
+        }
+    }
+
+    @DeleteMapping("/{id}")
+    @Operation(summary = "删除教师", description = "删除教师")
+    public R<Void> deleteTeacher(@PathVariable Long id) {
+        log.info("删除教师请求: ID={}", id);
+
+        try {
+            teacherService.delete(java.util.Collections.singletonList(id));
+            log.info("删除教师成功, ID: {}", id);
+            return R.ok();
+        } catch (RuntimeException e) {
+            log.error("删除教师失败: {}", e.getMessage());
+            return R.fail("400", e.getMessage());
+        } catch (Exception e) {
+            log.error("删除教师异常", e);
+            return R.fail("500", "删除失败，请稍后重试");
         }
     }
 }

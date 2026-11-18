@@ -108,4 +108,13 @@ public interface TeacherService extends BaseService<TeacherResp, TeacherDetailRe
      * @return 教师ID
      */
     Long register(TeacherRegisterReq req);
+
+    /**
+     * 根据代理商编码查询教师列表
+     *
+     * @param agentCode 代理商编码
+     * @param name      教师姓名（可选）
+     * @return 教师列表
+     */
+    List<TeacherResp> listByAgentCode(String agentCode, String name);
 }

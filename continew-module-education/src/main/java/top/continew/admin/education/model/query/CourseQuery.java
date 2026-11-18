@@ -66,4 +66,10 @@ public class CourseQuery implements Serializable {
     @Schema(description = "所属机构ID")
     @Query(type = QueryType.EQ)
     private Long institutionId;
+
+    /**
+     * 教师姓名（模糊查询，查询关联的教师，不使用@Query注解，在Service层手动处理）
+     */
+    @Schema(description = "教师姓名")
+    private String teacherName;
 }

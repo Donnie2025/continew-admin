@@ -78,4 +78,16 @@ public class CourseReq implements Serializable {
     @Schema(description = "备注")
     @Length(max = 500, message = "备注长度不能超过 {max} 个字符")
     private String remark;
+
+    /**
+     * 关联的教师ID列表
+     */
+    @Schema(description = "关联的教师ID列表（用于教室管理功能）")
+    private java.util.List<Long> teacherIds;
+
+    /**
+     * 关联的学生ID列表
+     */
+    @Schema(description = "关联的学生ID列表（用于教室管理功能）")
+    private java.util.List<Long> studentIds;
 }

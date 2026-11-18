@@ -140,6 +140,13 @@ public class TeacherReq implements Serializable {
     private String groupName;
 
     /**
+     * 教学能力标签（Hao-1对1, Group-1对多, ClassIn-ClassIn教室，逗号分隔）
+     */
+    @Schema(description = "教学能力标签", example = "Hao,Group")
+    @Length(max = 256, message = "教学能力标签长度不能超过 {max} 个字符")
+    private String capability;
+
+    /**
      * 是否在教师端展示工资（0：不展示；1：展示）
      */
     @Schema(description = "是否在教师端展示工资（0：不展示；1：展示）")
@@ -164,4 +171,16 @@ public class TeacherReq implements Serializable {
     @Schema(description = "收款人姓名")
     @Length(max = 50, message = "收款人姓名长度不能超过 {max} 个字符")
     private String recvName;
+
+    /**
+     * 所属代理商编码列表
+     */
+    @Schema(description = "所属代理商编码列表")
+    private java.util.List<String> agentCodes;
+
+    /**
+     * 管理员代理商编码列表
+     */
+    @Schema(description = "管理员代理商编码列表")
+    private java.util.List<String> adminAgentCodes;
 }

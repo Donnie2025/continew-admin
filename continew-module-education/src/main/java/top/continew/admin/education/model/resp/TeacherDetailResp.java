@@ -148,6 +148,13 @@ public class TeacherDetailResp extends BaseDetailResp {
     private String groupName;
 
     /**
+     * 教学能力标签（Hao-1对1, Group-1对多, ClassIn-ClassIn教室，逗号分隔）
+     */
+    @Schema(description = "教学能力标签", example = "Hao,Group")
+    @ExcelProperty(value = "教学能力标签")
+    private String capability;
+
+    /**
      * 是否在教师端展示工资（0：不展示；1：展示）
      */
     @Schema(description = "是否在教师端展示工资（0：不展示；1：展示）")
