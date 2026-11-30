@@ -62,7 +62,22 @@ public enum TransactionTypeEnum {
     /**
      * 取消预约退还课时（Credit）
      */
-    CANCEL("cancel", "取消预约");
+    CANCEL("cancel", "取消预约"),
+
+    /**
+     * 代理商充值（Credit）
+     */
+    AGENT_RECHARGE("agent_recharge", "代理商充值"),
+
+    /**
+     * 代理商消费（Debit）
+     */
+    AGENT_CONSUME("agent_consume", "代理商消费"),
+
+    /**
+     * 代理商退款（Credit）
+     */
+    AGENT_REFUND("agent_refund", "代理商退款");
 
     /**
      * 类型编码

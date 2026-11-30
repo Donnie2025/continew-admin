@@ -75,6 +75,25 @@ public class LessonQuery implements Serializable {
     private Long teacherUid;
 
     /**
+     * 主讲教师名称
+     */
+    @Schema(description = "主讲教师名称")
+    @Query(type = QueryType.LIKE)
+    private String teacherName;
+
+    /**
+     * 开始日期（用于范围查询，格式：YYYY-MM-DD）
+     */
+    @Schema(description = "开始日期")
+    private String startDate;
+
+    /**
+     * 结束日期（用于范围查询，格式：YYYY-MM-DD）
+     */
+    @Schema(description = "结束日期")
+    private String endDate;
+
+    /**
      * 活动开始时间
      */
     @Schema(description = "活动开始时间")

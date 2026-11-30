@@ -243,8 +243,8 @@ sa-token:
   # 7 天有效期
   timeout: 604800
   # Token 最低活跃频率（单位：秒，默认 -1，代表不限制，永不冻结。如果 token 超过此时间没有访问系统就会被冻结）
-  # 2 小时无活动则冻结
-  active-timeout: 7200
+  # 设置为 -1，表示永不冻结，只依赖 timeout 的 7 天总有效期
+  active-timeout: -1
   # 是否打开自动续签（如果此值为 true，框架会在每次直接或间接调用 getLoginId() 时进行一次过期检查与续签操作）
   auto-renew: true
   # 是否允许同一账号多地同时登录（为 true 时允许一起登录，为 false 时新登录挤掉旧登录）

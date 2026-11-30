@@ -31,11 +31,19 @@ import java.util.Map;
 public interface CourseStudentService {
 
     /**
-     * 批量添加学生到班级
+     * 批量添加学生到班级（增量添加）
      *
      * @param req 班级学生关联请求参数
      */
     void addStudentsToCourse(CourseStudentReq req);
+
+    /**
+     * 更新班级学生列表（替换模式，最小化ClassIn交互）
+     * 通过差异计算，只同步变化的学生，减少API调用
+     *
+     * @param req 班级学生关联请求参数
+     */
+    void updateStudentsToCourse(CourseStudentReq req);
 
     /**
      * 从班级移除学生

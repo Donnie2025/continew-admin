@@ -137,6 +137,132 @@ public class CourseStudentServiceImpl implements CourseStudentService {
 
     @Override
     @Transactional(rollbackFor = Exception.class)
+    public void updateStudentsToCourse(CourseStudentReq req) {
+        Long courseId = req.getCourseId();
+
+        // 1. 验证班级是否存在
+        CourseDO course = courseMapper.selectById(courseId);
+        CheckUtils.throwIfNull(course, "班级不存在");
+
+        // 2. 去重新学生ID列表
+        List<Long> newStudentIds = req.getStudentIds().stream()
+            .distinct()
+            .collect(Collectors.toList());
+
+        // 3. 查询当前教室的所有学生关联
+        LambdaQueryWrapper<CourseStudentDO> wrapper = Wrappers.lambdaQuery(CourseStudentDO.class)
+            .eq(CourseStudentDO::getCourseId, courseId);
+        List<CourseStudentDO> existingRelations = courseStudentMapper.selectList(wrapper);
+
+        // 4. 提取现有学生ID列表
+        java.util.Set<Long> existingStudentIds = existingRelations.stream()
+            .map(CourseStudentDO::getStudentId)
+            .collect(Collectors.toSet());
+
+        // 5. 计算差异
+        // 需要删除的学生：旧有新无
+        java.util.Set<Long> toRemoveIds = new java.util.HashSet<>(existingStudentIds);
+        toRemoveIds.removeAll(newStudentIds);
+
+        // 需要添加的学生：新有旧无
+        java.util.Set<Long> toAddIds = new java.util.HashSet<>(newStudentIds);
+        toAddIds.removeAll(existingStudentIds);
+
+        log.info("教室[{}]学生更新: 当前{}人, 目标{}人, 删除{}人, 添加{}人",
+            course.getName(), existingStudentIds.size(), newStudentIds.size(),
+            toRemoveIds.size(), toAddIds.size());
+
+        // 6. 删除不需要的学生关联
+        if (!toRemoveIds.isEmpty()) {
+            // 6.1 查询要删除的关联记录（用于ClassIn同步）
+            Map<Long, CourseStudentDO> toRemoveMap = existingRelations.stream()
+                .filter(r -> toRemoveIds.contains(r.getStudentId()))
+                .collect(Collectors.toMap(CourseStudentDO::getStudentId, r -> r));
+
+            // 6.2 从ClassIn批量移除学生
+            if (course.getCourseUid() != null && course.getInstitutionId() != null) {
+                List<String> studentUidsToRemove = toRemoveMap.values().stream()
+                    .map(CourseStudentDO::getStudentUid)
+                    .filter(uid -> uid != null)
+                    .collect(Collectors.toList());
+
+                if (!studentUidsToRemove.isEmpty()) {
+                    try {
+                        // 循环调用ClassIn移除接口
+                        for (String studentUid : studentUidsToRemove) {
+                            classinClient.removeCourseStudent(course.getCourseUid(), studentUid, course
+                                .getInstitutionId());
+                        }
+                        log.info("成功从ClassIn课程移除{}个学生", studentUidsToRemove.size());
+                    } catch (Exception e) {
+                        log.error("从ClassIn课程移除学生失败: {}", e.getMessage(), e);
+                        // 不抛出异常，继续删除本地关联
+                    }
+                }
+            }
+
+            // 6.3 删除本地关联关系
+            LambdaQueryWrapper<CourseStudentDO> deleteWrapper = Wrappers.lambdaQuery(CourseStudentDO.class)
+                .eq(CourseStudentDO::getCourseId, courseId)
+                .in(CourseStudentDO::getStudentId, toRemoveIds);
+            courseStudentMapper.delete(deleteWrapper);
+        }
+
+        // 7. 添加新的学生关联
+        if (!toAddIds.isEmpty()) {
+            List<CourseStudentDO> courseStudents = new ArrayList<>();
+            List<String> studentUidsToAdd = new ArrayList<>();
+
+            for (Long studentId : toAddIds) {
+                // 7.1 查询学生信息
+                StudentDO student = studentMapper.selectById(studentId);
+                CheckUtils.throwIfNull(student, "学生不存在：{}", studentId);
+
+                // 7.2 确保学生在当前机构下有ClassIn账号
+                String studentUid = null;
+                if (course.getInstitutionId() != null) {
+                    ClassinUserDO classinUser = classinHelper.registerStudentIfAbsent(studentId, student, course
+                        .getInstitutionId());
+                    studentUid = classinUser != null ? classinUser.getClassinUid() : null;
+                }
+
+                // 7.3 创建关联关系
+                CourseStudentDO courseStudent = new CourseStudentDO();
+                courseStudent.setCourseId(courseId);
+                courseStudent.setCourseName(course.getName());
+                courseStudent.setStudentId(studentId);
+                courseStudent.setStudentName(student.getName());
+                courseStudent.setStudentUid(studentUid);
+                courseStudent.setStatus(1);
+
+                courseStudents.add(courseStudent);
+
+                if (studentUid != null) {
+                    studentUidsToAdd.add(studentUid);
+                }
+            }
+
+            // 7.4 批量添加到ClassIn
+            if (course.getCourseUid() != null && !studentUidsToAdd.isEmpty() && course.getInstitutionId() != null) {
+                try {
+                    classinClient.addCourseStudentMultiple(course.getCourseUid(), studentUidsToAdd, course
+                        .getInstitutionId(), 1);
+                    log.info("成功批量添加{}个学生到ClassIn课程", studentUidsToAdd.size());
+                } catch (Exception e) {
+                    log.error("批量添加学生到ClassIn课程失败: {}", e.getMessage(), e);
+                    // 不抛出异常，允许本地关联继续
+                }
+            }
+
+            // 7.5 批量插入本地关联关系
+            for (CourseStudentDO courseStudent : courseStudents) {
+                courseStudentMapper.insert(courseStudent);
+            }
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
     public void removeStudentFromCourse(Long courseId, Long studentId) {
         // 1. 查询要删除的关联关系（包含ClassIn信息）
         LambdaQueryWrapper<CourseStudentDO> wrapper = Wrappers.lambdaQuery(CourseStudentDO.class)

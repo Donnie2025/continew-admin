@@ -17,6 +17,8 @@
 package top.continew.admin.controller.mini;
 
 import cn.dev33.satoken.SaManager;
+import cn.dev33.satoken.annotation.SaIgnore;
+import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import com.baomidou.mybatisplus.core.toolkit.Wrappers;
 import io.swagger.v3.oas.annotations.Operation;
 import io.swagger.v3.oas.annotations.tags.Tag;
@@ -26,9 +28,14 @@ import org.springframework.web.bind.annotation.*;
 import top.continew.admin.common.satoken.StpMiniUtil;
 import top.continew.admin.education.mapper.LessonMapper;
 import top.continew.admin.education.mapper.MaterialMapper;
+import top.continew.admin.education.mapper.TeacherAgentMapper;
 import top.continew.admin.education.model.entity.LessonDO;
 import top.continew.admin.education.model.entity.MaterialDO;
+import top.continew.admin.education.model.entity.TeacherAgentDO;
+import top.continew.admin.education.model.resp.LessonResp;
 import top.continew.admin.education.model.resp.MiniLessonBookingResp;
+import top.continew.admin.education.service.LessonService;
+import top.continew.starter.core.exception.BadRequestException;
 import top.continew.starter.web.model.R;
 
 import java.time.LocalDateTime;
@@ -50,13 +57,32 @@ import java.util.stream.Collectors;
 @RestController
 @RequiredArgsConstructor
 @RequestMapping("/api/mini/lesson")
+@SaIgnore
 public class MiniLessonController {
 
     private final LessonMapper lessonMapper;
     private final MaterialMapper materialMapper;
+    private final LessonService lessonService;
+    private final TeacherAgentMapper teacherAgentMapper;
 
     private static final DateTimeFormatter DATE_FORMATTER = DateTimeFormatter.ofPattern("yyyy-MM-dd");
     private static final DateTimeFormatter TIME_FORMATTER = DateTimeFormatter.ofPattern("HH:mm");
+
+    /**
+     * 获取当前用户所属agent_code下所有教室的课节列表
+     *
+     * @return 课节列表
+     */
+    @Operation(summary = "获取课节列表", description = "获取当前登录用户所属agent_code下所有教室的课节")
+    @GetMapping
+    public List<LessonResp> listLessons() {
+        log.info("获取课节列表");
+
+        String agentCode = getCurrentUserAgentCode();
+        log.info("当前用户的agent_code: {}", agentCode);
+
+        return lessonService.listLessonsByAgentCode(agentCode);
+    }
 
     @Operation(summary = "获取我的预约列表", description = "获取当前登录教师名下的课节预约（分页），按时间排列")
     @GetMapping("/bookings")
@@ -243,5 +269,33 @@ public class MiniLessonController {
             }
         }
         return result;
+    }
+
+    /**
+     * 获取当前登录用户的 agent_code
+     *
+     * @return agent_code
+     */
+    private String getCurrentUserAgentCode() {
+        // 获取当前登录用户ID
+        Long currentTeacherId = StpMiniUtil.getLoginIdAsLong();
+        log.info("当前登录教师ID: {}", currentTeacherId);
+
+        // 获取当前教师的 agent_code（获取第一个管理员身份的代理商关联）
+        LambdaQueryWrapper<TeacherAgentDO> wrapper = Wrappers
+            .lambdaQuery(TeacherAgentDO.class)
+            .eq(TeacherAgentDO::getTeacherId, currentTeacherId)
+            .eq(TeacherAgentDO::getIsAdmin, 1)
+            .eq(TeacherAgentDO::getStatus, 1)
+            .last("LIMIT 1");
+
+        TeacherAgentDO relation = teacherAgentMapper.selectOne(wrapper);
+
+        if (relation == null) {
+            log.warn("教师ID {} 没有管理员权限", currentTeacherId);
+            throw new BadRequestException("您没有管理员权限");
+        }
+
+        return relation.getAgentCode();
     }
 }

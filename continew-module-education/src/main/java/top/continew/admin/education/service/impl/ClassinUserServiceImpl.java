@@ -30,6 +30,8 @@ import top.continew.admin.education.service.ClassinUserService;
 import top.continew.starter.core.validation.CheckUtils;
 import top.continew.starter.extension.crud.service.BaseServiceImpl;
 
+import java.util.List;
+
 /**
  * Classin用户业务实现
  *
@@ -58,16 +60,20 @@ public class ClassinUserServiceImpl extends BaseServiceImpl<ClassinUserMapper, C
 
     @Override
     public ClassinUserDO getByMemberIdAndUserType(Long memberId, String userType) {
-        return this.baseMapper.selectOne(new LambdaQueryWrapper<ClassinUserDO>()
+        List<ClassinUserDO> list = this.baseMapper.selectList(new LambdaQueryWrapper<ClassinUserDO>()
             .eq(ClassinUserDO::getMemberId, memberId)
-            .eq(ClassinUserDO::getUserType, userType));
+            .eq(ClassinUserDO::getUserType, userType)
+            .last("LIMIT 1"));
+        return list.isEmpty() ? null : list.get(0);
     }
 
     @Override
     public ClassinUserDO getByMemberIdAndUserTypeAndInstitution(Long memberId, String userType, Long institutionId) {
-        return this.baseMapper.selectOne(new LambdaQueryWrapper<ClassinUserDO>()
+        List<ClassinUserDO> list = this.baseMapper.selectList(new LambdaQueryWrapper<ClassinUserDO>()
             .eq(ClassinUserDO::getMemberId, memberId)
             .eq(ClassinUserDO::getUserType, userType)
-            .eq(ClassinUserDO::getClassinInstitutionId, institutionId));
+            .eq(ClassinUserDO::getClassinInstitutionId, institutionId)
+            .last("LIMIT 1"));
+        return list.isEmpty() ? null : list.get(0);
     }
 }

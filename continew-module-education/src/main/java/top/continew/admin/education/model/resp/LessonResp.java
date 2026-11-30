@@ -164,6 +164,12 @@ public class LessonResp extends BaseResp {
     private String materialName;
 
     /**
+     * 教材课件链接
+     */
+    @Schema(description = "教材课件链接")
+    private String lessonUrl;
+
+    /**
      * 备注
      */
     @Schema(description = "备注")

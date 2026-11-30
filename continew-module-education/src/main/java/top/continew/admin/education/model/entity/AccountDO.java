@@ -38,12 +38,12 @@ public class AccountDO extends BaseDO {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 用户类型（student-学生 teacher-教师 admin-管理员）
+     * 用户类型（student-学生 teacher-教师 agent-代理商 admin-管理员）
      */
     private String userType;
 
     /**
-     * 用户ID
+     * 用户ID（学生ID/教师ID/代理商ID）
      */
     private Long userId;
 

@@ -40,6 +40,11 @@ public enum UserType {
     TEACHER("teacher", "教师"),
 
     /**
+     * 代理商
+     */
+    AGENT("agent", "代理商"),
+
+    /**
      * 管理员
      */
     ADMIN("admin", "管理员");

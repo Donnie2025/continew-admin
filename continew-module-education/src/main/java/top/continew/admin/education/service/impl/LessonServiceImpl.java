@@ -28,9 +28,12 @@ import top.continew.starter.core.exception.BusinessException;
 import top.continew.admin.education.enums.RecordStatusEnum;
 
 import java.time.LocalDateTime;
+import java.time.LocalDate;
 import java.time.ZoneId;
 import java.util.ArrayList;
 import java.util.List;
+import java.util.Map;
+import java.util.stream.Collectors;
 
 import top.continew.admin.education.client.ClassinClient;
 import top.continew.admin.education.constant.ClassinConstants;
@@ -430,10 +433,32 @@ public class LessonServiceImpl extends BaseServiceImpl<LessonMapper, LessonDO, L
             return new ArrayList<>();
         }
 
-        // 转换为响应对象
+        // 收集所有 materialId 用于批量查询
+        List<Long> materialIds = list.stream()
+            .map(LessonDO::getMaterialId)
+            .filter(id -> id != null)
+            .distinct()
+            .collect(Collectors.toList());
+
+        // 批量查询教材信息，构建 materialId -> lessonUrl 映射
+        Map<Long, String> lessonUrlMap = new java.util.HashMap<>();
+        if (!materialIds.isEmpty()) {
+            List<MaterialDO> materials = materialMapper.selectBatchIds(materialIds);
+            for (MaterialDO material : materials) {
+                if (material.getLessonUrl() != null) {
+                    lessonUrlMap.put(material.getId(), material.getLessonUrl());
+                }
+            }
+        }
+
+        // 转换为响应对象并填充 lessonUrl
         List<LessonResp> respList = new ArrayList<>();
         for (LessonDO lesson : list) {
             LessonResp resp = BeanUtil.copyProperties(lesson, LessonResp.class);
+            // 填充教材链接
+            if (lesson.getMaterialId() != null) {
+                resp.setLessonUrl(lessonUrlMap.get(lesson.getMaterialId()));
+            }
             respList.add(resp);
         }
         return respList;
@@ -444,17 +469,31 @@ public class LessonServiceImpl extends BaseServiceImpl<LessonMapper, LessonDO, L
      */
     @Override
     protected QueryWrapper<LessonDO> buildQueryWrapper(LessonQuery query) {
-        // 先保存courseStatus值，然后清空避免被父类处理
+        // 先保存courseStatus、startDate、endDate值，然后清空避免被父类处理
         String courseStatus = query.getCourseStatus();
+        String startDate = query.getStartDate();
+        String endDate = query.getEndDate();
         query.setCourseStatus(null);
+        query.setStartDate(null);
+        query.setEndDate(null);
 
         QueryWrapper<LessonDO> queryWrapper = super.buildQueryWrapper(query);
 
-        // 恢复courseStatus值
+        // 恢复这些值
         query.setCourseStatus(courseStatus);
+        query.setStartDate(startDate);
+        query.setEndDate(endDate);
 
         // 添加通用的状态过滤条件：排除已删除的课节
         queryWrapper.ne("status", RecordStatusEnum.DISABLED.getValue());
+
+        // 根据日期范围过滤（如果提供了startDate和endDate）
+        if (startDate != null && !startDate.isEmpty() && endDate != null && !endDate.isEmpty()) {
+            LocalDateTime startDateTime = LocalDate.parse(startDate).atStartOfDay();
+            LocalDateTime endDateTime = LocalDate.parse(endDate).atTime(23, 59, 59);
+            queryWrapper.ge("start_time", startDateTime);
+            queryWrapper.le("start_time", endDateTime);
+        }
 
         // 根据课程状态过滤
         if (courseStatus != null && !courseStatus.isEmpty()) {
@@ -469,8 +508,8 @@ public class LessonServiceImpl extends BaseServiceImpl<LessonMapper, LessonDO, L
                 queryWrapper.orderByAsc("start_time");
             }
         } else {
-            // 如果没有指定状态，保持默认排序
-            queryWrapper.orderByDesc("id");
+            // 如果没有指定状态，按开始时间正序排列
+            queryWrapper.orderByAsc("start_time");
         }
 
         return queryWrapper;
@@ -534,6 +573,72 @@ public class LessonServiceImpl extends BaseServiceImpl<LessonMapper, LessonDO, L
         }
 
         log.info("批量创建课节完成，共创建 {} 个课节", req.getLessonTimes().size());
+    }
+
+    @Override
+    public Map<String, Long> getTeacherLessonStatistics(LessonQuery query) {
+        // 使用相同的查询条件构建器
+        QueryWrapper<LessonDO> queryWrapper = buildQueryWrapper(query);
+
+        // 查询所有符合条件的课节
+        List<LessonDO> lessons = baseMapper.selectList(queryWrapper);
+
+        // 按教师名称分组统计课时数
+        return lessons.stream()
+            .collect(Collectors.groupingBy(
+                LessonDO::getTeacherName,
+                Collectors.counting()
+            ));
+    }
+
+    @Override
+    public List<LessonResp> listLessonsByAgentCode(String agentCode) {
+        log.info("查询代理商 {} 下的所有课节", agentCode);
+
+        // 查询指定代理商下的所有课节（过滤掉已删除的课节）
+        LambdaQueryWrapper<LessonDO> wrapper = Wrappers.lambdaQuery(LessonDO.class)
+            .eq(LessonDO::getAgentCode, agentCode)
+            .ne(LessonDO::getStatus, RecordStatusEnum.DISABLED.getValue())
+            .orderByDesc(LessonDO::getStartTime);
+
+        List<LessonDO> list = baseMapper.selectList(wrapper);
+
+        if (list.isEmpty()) {
+            log.info("代理商 {} 下没有课节", agentCode);
+            return new ArrayList<>();
+        }
+
+        // 收集所有 materialId 用于批量查询
+        List<Long> materialIds = list.stream()
+            .map(LessonDO::getMaterialId)
+            .filter(id -> id != null)
+            .distinct()
+            .collect(Collectors.toList());
+
+        // 批量查询教材信息，构建 materialId -> lessonUrl 映射
+        Map<Long, String> lessonUrlMap = new java.util.HashMap<>();
+        if (!materialIds.isEmpty()) {
+            List<MaterialDO> materials = materialMapper.selectBatchIds(materialIds);
+            for (MaterialDO material : materials) {
+                if (material.getLessonUrl() != null) {
+                    lessonUrlMap.put(material.getId(), material.getLessonUrl());
+                }
+            }
+        }
+
+        // 转换为响应对象并填充 lessonUrl
+        List<LessonResp> respList = new ArrayList<>();
+        for (LessonDO lesson : list) {
+            LessonResp resp = BeanUtil.copyProperties(lesson, LessonResp.class);
+            // 填充教材链接
+            if (lesson.getMaterialId() != null) {
+                resp.setLessonUrl(lessonUrlMap.get(lesson.getMaterialId()));
+            }
+            respList.add(resp);
+        }
+
+        log.info("代理商 {} 下共有 {} 个课节", agentCode, respList.size());
+        return respList;
     }
 
 }

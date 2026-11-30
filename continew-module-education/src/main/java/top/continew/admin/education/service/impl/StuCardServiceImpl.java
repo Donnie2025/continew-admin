@@ -80,7 +80,7 @@ public class StuCardServiceImpl extends BaseServiceImpl<StuCardMapper, StuCardDO
         // 2. 查询学生的 PAID 课时账户（正常购买类型）
         LambdaQueryWrapper<AccountDO> queryWrapper = new LambdaQueryWrapper<>();
         queryWrapper.eq(AccountDO::getUserType, UserType.STUDENT.getValue())
-            .eq(AccountDO::getUserId, req.getStuId())
+            .eq(AccountDO::getUserId, String.valueOf(req.getStuId()))
             .eq(AccountDO::getAccountType, AccountTypeEnum.PAID.getCode())
             .eq(AccountDO::getStatus, 1);
         AccountDO existingAccount = accountMapper.selectOne(queryWrapper);

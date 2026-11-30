@@ -24,6 +24,7 @@ import top.continew.admin.education.model.resp.LessonDetailResp;
 import top.continew.admin.education.model.resp.LessonResp;
 
 import java.util.List;
+import java.util.Map;
 
 /**
  * 课堂业务接口
@@ -47,4 +48,20 @@ public interface LessonService extends BaseService<LessonResp, LessonDetailResp,
      * @param req 批量课节请求参数
      */
     void createBatch(BatchLessonReq req);
+
+    /**
+     * 获取教师课时统计
+     *
+     * @param query 查询条件
+     * @return 教师课时统计（教师名称 -> 课时数）
+     */
+    Map<String, Long> getTeacherLessonStatistics(LessonQuery query);
+
+    /**
+     * 根据代理商编码获取所有课节
+     *
+     * @param agentCode 代理商编码
+     * @return 课节列表
+     */
+    List<LessonResp> listLessonsByAgentCode(String agentCode);
 }

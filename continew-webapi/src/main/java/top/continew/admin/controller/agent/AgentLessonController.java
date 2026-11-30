@@ -40,6 +40,7 @@ import top.continew.admin.education.model.entity.LessonDO;
 
 import java.util.Collections;
 import java.util.List;
+import java.util.Map;
 
 /**
  * 代理课堂管理 API
@@ -91,6 +92,23 @@ public class AgentLessonController {
         }
         query.setAgentCode(agentCode);
         return lessonService.list(query, null);
+    }
+
+    /**
+     * 查询教师课时统计
+     *
+     * @param query 查询条件
+     * @return 教师课时统计（教师名称 -> 课时数）
+     */
+    @Operation(summary = "查询教师课时统计", description = "根据查询条件统计每位教师的课时数")
+    @GetMapping("/statistics")
+    public Map<String, Long> statistics(LessonQuery query) {
+        String agentCode = UserContextHolder.getAgentCode();
+        if (StrUtil.isBlank(agentCode)) {
+            return Collections.emptyMap();
+        }
+        query.setAgentCode(agentCode);
+        return lessonService.getTeacherLessonStatistics(query);
     }
 
     /**

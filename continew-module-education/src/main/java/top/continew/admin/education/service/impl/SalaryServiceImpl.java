@@ -25,6 +25,7 @@ import com.baomidou.mybatisplus.core.conditions.query.QueryWrapper;
 import top.continew.starter.extension.crud.model.query.PageQuery;
 import top.continew.starter.extension.crud.model.resp.PageResp;
 import top.continew.starter.extension.crud.service.BaseServiceImpl;
+import top.continew.admin.education.mapper.LessonMapper;
 import top.continew.admin.education.mapper.SalaryMapper;
 import top.continew.admin.education.mapper.TeacherMapper;
 import top.continew.admin.education.model.entity.SalaryDO;
@@ -46,6 +47,7 @@ import java.time.DayOfWeek;
 import java.time.LocalDate;
 import java.time.temporal.TemporalAdjusters;
 import java.util.ArrayList;
+import java.util.Arrays;
 import java.util.List;
 import java.util.Map;
 import java.util.stream.Collectors;
@@ -62,6 +64,7 @@ import java.util.stream.Collectors;
 public class SalaryServiceImpl extends BaseServiceImpl<SalaryMapper, SalaryDO, SalaryResp, SalaryDetailResp, SalaryQuery, SalaryReq> implements SalaryService {
 
     private final TeacherMapper teacherMapper;
+    private final LessonMapper lessonMapper;
 
     @Override
     public SalaryPageResp pageWithSummary(SalaryQuery query, PageQuery pageQuery) {
@@ -216,6 +219,9 @@ public class SalaryServiceImpl extends BaseServiceImpl<SalaryMapper, SalaryDO, S
             }
         }
 
+        // 特殊规则：如果是 Yham 或 Mae，自动从 edu_lesson 统计并叠加薪资
+        applyLessonBasedBonusForSingleTeacher(entity);
+
         // 重新计算最终支付金额
         BigDecimal courseAmount = entity.getCourseAmount() != null ? entity.getCourseAmount() : BigDecimal.ZERO;
         BigDecimal deductionAmount = entity.getDeductionAmount() != null
@@ -358,6 +364,10 @@ public class SalaryServiceImpl extends BaseServiceImpl<SalaryMapper, SalaryDO, S
         // Mae的group（groupName = "Mae"）成员的总课时数 × 5，追加到Mae的课时费中（不含Mae自己的课时数）
         applyMaeBonusRule(teacherMap, existingSalaryMap, finalStartDate, finalEndDate);
 
+        // 特殊规则：Yham 和 Mae 的 edu_lesson 课时奖励
+        // 从 edu_lesson 表统计实际课时数，按特定单价（Yham: 100, Mae: 120）计算额外薪资
+        applyLessonBasedBonusRule(teacherMap, existingSalaryMap, finalStartDate, finalEndDate);
+
         return SalaryBatchImportResp.builder()
             .successCount(successCount)
             .failureCount(failures.size())
@@ -412,6 +422,194 @@ public class SalaryServiceImpl extends BaseServiceImpl<SalaryMapper, SalaryDO, S
             maeSalary.setTipAmount(tipAmount);
             maeSalary.setFinalAmount(newCourseAmount.subtract(deductionAmount).add(tipAmount));
             baseMapper.updateById(maeSalary);
+        }
+    }
+
+    /**
+     * 计算并应用基于 edu_lesson 的额外薪资
+     * 规则：统计 Yham 和 Mae 在 edu_lesson 表中的实际课时数，按特定单价计算额外薪资
+     * - Yham: 每节课 100
+     * - Mae: 每节课 120
+     */
+    private void applyLessonBasedBonusRule(Map<String, TeacherDO> teacherMap,
+                                           Map<Long, SalaryDO> existingSalaryMap,
+                                           LocalDate startDate,
+                                           LocalDate endDate) {
+        // 定义需要统计的教师及其单价
+        Map<String, Integer> teacherRates = Map.of(
+            "Yham", 100,
+            "Mae", 120
+        );
+
+        try {
+            // 从 edu_lesson 表统计 Yham 和 Mae 的课时数
+            List<String> teacherNames = new ArrayList<>(teacherRates.keySet());
+            List<Map<String, Object>> lessonStats = lessonMapper.countLessonsByTeachers(teacherNames, startDate, endDate);
+
+            if (lessonStats.isEmpty()) {
+                log.info("edu_lesson 特殊规则：未找到 Yham 和 Mae 的课时数据");
+                return;
+            }
+
+            log.info("edu_lesson 特殊规则：开始处理 {} 位教师的课时数据", lessonStats.size());
+
+            // 处理每位教师的课时统计
+            for (Map<String, Object> stat : lessonStats) {
+                String teacherName = (String) stat.get("teacher_name");
+                Object teacherIdObj = stat.get("teacher_id");
+                Object courseCountObj = stat.get("course_count");
+
+                if (teacherName == null || teacherIdObj == null || courseCountObj == null) {
+                    log.warn("edu_lesson 统计数据不完整，跳过：{}", stat);
+                    continue;
+                }
+
+                // 获取教师ID和课程数量
+                Long teacherId = ((Number) teacherIdObj).longValue();
+                Integer lessonCount = ((Number) courseCountObj).intValue();
+
+                // 获取该教师的单价
+                Integer rate = teacherRates.get(teacherName);
+                if (rate == null) {
+                    log.warn("教师 {} 未配置单价，跳过", teacherName);
+                    continue;
+                }
+
+                // 计算额外薪资
+                BigDecimal lessonBonus = BigDecimal.valueOf((long) lessonCount * rate);
+                log.info("edu_lesson 特殊规则：教师[{}]课时数={}，单价={}，额外薪资={}",
+                    teacherName, lessonCount, rate, lessonBonus);
+
+                // 查找或创建教师的薪资记录
+                TeacherDO teacher = teacherMap.get(teacherName);
+                if (teacher == null) {
+                    log.warn("系统中未找到教师 {}，尝试通过ID查询", teacherName);
+                    teacher = teacherMapper.selectById(teacherId);
+                    if (teacher == null) {
+                        log.error("无法找到教师 {} (ID: {})，跳过", teacherName, teacherId);
+                        continue;
+                    }
+                }
+
+                SalaryDO salary = existingSalaryMap.get(teacher.getId());
+                if (salary == null) {
+                    // 创建新的薪资记录
+                    salary = createNewSalary(teacher, startDate, endDate, 0);
+                    salary.setCourseAmount(lessonBonus);
+                    BigDecimal tipAmount = SalaryCalculationUtil.calculateTipAmount(lessonBonus, teacherName, teacher.getGroupName());
+                    salary.setTipAmount(tipAmount);
+                    salary.setFinalAmount(lessonBonus.add(tipAmount));
+                    baseMapper.insert(salary);
+                    existingSalaryMap.put(teacher.getId(), salary);
+                    log.info("为教师 {} 创建新薪资记录，edu_lesson 额外薪资={}", teacherName, lessonBonus);
+                } else {
+                    // 叠加到现有薪资记录
+                    BigDecimal originalAmount = salary.getCourseAmount() != null
+                        ? salary.getCourseAmount()
+                        : BigDecimal.ZERO;
+                    BigDecimal newCourseAmount = originalAmount.add(lessonBonus);
+                    salary.setCourseAmount(newCourseAmount);
+
+                    BigDecimal deductionAmount = salary.getDeductionAmount() != null
+                        ? salary.getDeductionAmount()
+                        : BigDecimal.ZERO;
+
+                    // 重新计算小费（基于新的课程总金额）
+                    BigDecimal tipAmount = SalaryCalculationUtil.calculateTipAmount(newCourseAmount, teacherName, salary.getGroupName());
+                    salary.setTipAmount(tipAmount);
+
+                    // 重新计算最终金额
+                    salary.setFinalAmount(newCourseAmount.subtract(deductionAmount).add(tipAmount));
+                    baseMapper.updateById(salary);
+                    log.info("更新教师 {} 薪资记录，原金额={}，edu_lesson 额外薪资={}，新总金额={}",
+                        teacherName, originalAmount, lessonBonus, newCourseAmount);
+                }
+            }
+
+            log.info("edu_lesson 特殊规则处理完成");
+
+        } catch (Exception e) {
+            log.error("应用 edu_lesson 特殊规则时发生错误", e);
+            // 不抛出异常，避免影响整个批量导入流程
+        }
+    }
+
+    /**
+     * 为单个教师应用基于 edu_lesson 的额外薪资（用于单条修改）
+     * 规则：如果是 Yham 或 Mae，从 edu_lesson 表统计实际课时数并计算额外薪资
+     * - Yham: 每节课 100
+     * - Mae: 每节课 120
+     *
+     * @param salary 薪资记录（会被修改）
+     */
+    private void applyLessonBasedBonusForSingleTeacher(SalaryDO salary) {
+        if (salary == null || salary.getTeacherName() == null) {
+            return;
+        }
+
+        String teacherName = salary.getTeacherName();
+
+        // 只处理 Yham 和 Mae
+        if (!"Yham".equalsIgnoreCase(teacherName) && !"Mae".equalsIgnoreCase(teacherName)) {
+            return;
+        }
+
+        // 检查日期范围
+        if (salary.getStartDate() == null || salary.getEndDate() == null) {
+            log.warn("教师 {} 的薪资记录缺少日期范围，跳过 edu_lesson 计算", teacherName);
+            return;
+        }
+
+        try {
+            // 定义单价
+            int lessonRate = "Yham".equalsIgnoreCase(teacherName) ? 100 : 120;
+
+            // 从 edu_lesson 表统计课时数
+            List<Map<String, Object>> lessonStats = lessonMapper.countLessonsByTeachers(
+                Arrays.asList(teacherName),
+                salary.getStartDate(),
+                salary.getEndDate()
+            );
+
+            if (lessonStats.isEmpty()) {
+                log.info("教师 {} 在 {} 至 {} 期间没有 edu_lesson 数据",
+                    teacherName, salary.getStartDate(), salary.getEndDate());
+                return;
+            }
+
+            // 获取课时数
+            Map<String, Object> stat = lessonStats.get(0);
+            Object courseCountObj = stat.get("course_count");
+            if (courseCountObj == null) {
+                return;
+            }
+
+            Integer lessonCount = ((Number) courseCountObj).intValue();
+            if (lessonCount <= 0) {
+                return;
+            }
+
+            // 计算额外薪资
+            BigDecimal lessonBonus = BigDecimal.valueOf((long) lessonCount * lessonRate);
+            log.info("单条修改 - 教师[{}]课时数={}，单价={}，edu_lesson 额外薪资={}",
+                teacherName, lessonCount, lessonRate, lessonBonus);
+
+            // 先计算基础薪资（根据课程总数和教师单价）
+            BigDecimal baseSalary = BigDecimal.ZERO;
+            if (salary.getCourseCount() != null && salary.getCourseCount() > 0 && salary.getRate() != null) {
+                baseSalary = BigDecimal.valueOf(salary.getRate()).multiply(BigDecimal.valueOf(salary.getCourseCount()));
+            }
+
+            // 最终薪资 = 基础薪资 + edu_lesson 额外薪资
+            BigDecimal totalCourseAmount = baseSalary.add(lessonBonus);
+            salary.setCourseAmount(totalCourseAmount);
+
+            log.info("单条修改 - 教师[{}]基础薪资={}，edu_lesson 额外={}，总薪资={}",
+                teacherName, baseSalary, lessonBonus, totalCourseAmount);
+
+        } catch (Exception e) {
+            log.error("为教师 {} 应用 edu_lesson 薪资时发生错误", teacherName, e);
+            // 不抛出异常，避免影响修改流程
         }
     }
 

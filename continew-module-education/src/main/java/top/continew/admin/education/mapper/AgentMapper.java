@@ -16,7 +16,7 @@
 
 package top.continew.admin.education.mapper;
 
-import com.baomidou.mybatisplus.core.mapper.BaseMapper;
+import top.continew.starter.data.mp.base.BaseMapper;
 import top.continew.admin.education.model.entity.AgentDO;
 
 /**

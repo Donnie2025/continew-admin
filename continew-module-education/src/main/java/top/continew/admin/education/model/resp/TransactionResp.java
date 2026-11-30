@@ -45,10 +45,10 @@ public class TransactionResp extends BaseResp {
     private String userType;
 
     /**
-     * 用户ID
+     * 用户ID（学生ID或代理商编码）
      */
-    @Schema(description = "用户ID")
-    private Long userId;
+    @Schema(description = "用户ID（学生ID或代理商编码）")
+    private String userId;
 
     /**
      * 用户姓名

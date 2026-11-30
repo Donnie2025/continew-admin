@@ -242,14 +242,14 @@ CREATE TABLE `edu_course` (
 CREATE TABLE `edu_lesson` (
   `id`  bigint(20)   NOT NULL AUTO_INCREMENT     COMMENT 'ID',
   `course_id` bigint NOT NULL COMMENT '课程ID',
-  `course_uid` bigint NOT NULL COMMENT 'ClassIn 课程ID',
+  `course_uid` bigint DEFAULT NULL COMMENT 'ClassIn 课程ID（ClassIn 课堂必填，普通课节可空）',
   `activity_uid` bigint COMMENT 'ClassIn 活动ID',
   `class_uid` bigint COMMENT 'ClassIn 课堂ID',
   `unit_uid` bigint COMMENT '单元ID',
   `name` varchar(50) NOT NULL COMMENT '课堂活动名称',
   `agent_code` varchar(50) DEFAULT NULL COMMENT '所属代理机构编码',
   `teacher_id` bigint NOT NULL COMMENT '主讲教师ID',
-  `teacher_uid` bigint NOT NULL COMMENT '主讲教师UID',
+  `teacher_uid` bigint DEFAULT NULL COMMENT '主讲教师UID（ClassIn 课堂必填，普通课节可空）',
   `teacher_name` varchar(100) NOT NULL COMMENT '主讲教师名称',
   `start_time` datetime NOT NULL COMMENT '活动开始时间',
   `duration` bigint NOT NULL COMMENT '课时分钟数',
@@ -273,9 +273,50 @@ CREATE TABLE `edu_lesson` (
   `remark` varchar(500) DEFAULT NULL COMMENT '备注',
   PRIMARY KEY (`id`),
   KEY `idx_course_id` (`course_id`) COMMENT '课程ID索引',
+  KEY `idx_agent_code` (`agent_code`) COMMENT '代理商编码索引',
   KEY `idx_activity_uid` (`activity_uid`) COMMENT '活动ID索引',
   KEY `idx_start_time` (`start_time`) COMMENT '开始时间索引'
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='ClassIn课堂表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='课节表（支持ClassIn课堂和普通课节）';
+
+-- 课节订单表（费用管理）
+CREATE TABLE `edu_lesson_order` (
+  `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT 'ID',
+
+  -- 关联信息
+  `lesson_id` bigint(20) NOT NULL COMMENT '课节ID',
+  `agent_code` varchar(50) NOT NULL COMMENT '代理商编码',
+
+  -- 订单信息
+  `order_no` varchar(64) NOT NULL COMMENT '订单编号',
+  `order_type` varchar(20) NOT NULL COMMENT '订单类型（initial:初次创建 supplement:补缴 refund:退款）',
+  `fee` decimal(10,2) NOT NULL COMMENT '费用金额',
+
+  -- 支付信息
+  `payment_status` varchar(20) NOT NULL DEFAULT 'pending' COMMENT '支付状态（pending:待支付 paid:已支付 cancelled:已取消）',
+  `payment_type` varchar(20) DEFAULT NULL COMMENT '支付类型（balance:余额扣款 offline:线下支付 free:免费）',
+  `payment_time` datetime DEFAULT NULL COMMENT '支付时间',
+
+  -- 交易关联
+  `transaction_id` bigint(20) DEFAULT NULL COMMENT '关联交易记录ID',
+
+  -- 备注
+  `remark` varchar(500) DEFAULT NULL COMMENT '备注',
+
+  -- 审计字段
+  `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
+  `update_time` datetime DEFAULT CURRENT_TIMESTAMP ON UPDATE CURRENT_TIMESTAMP COMMENT '更新时间',
+  `create_user` bigint(20) NOT NULL COMMENT '创建人',
+  `update_user` bigint(20) DEFAULT NULL COMMENT '修改人',
+
+  PRIMARY KEY (`id`),
+  UNIQUE KEY `uk_order_no` (`order_no`),
+  KEY `idx_lesson_id` (`lesson_id`),
+  KEY `idx_agent_code` (`agent_code`),
+  KEY `idx_payment_status` (`payment_status`),
+  KEY `idx_create_time` (`create_time`),
+  CONSTRAINT `fk_lesson_order_lesson` FOREIGN KEY (`lesson_id`) REFERENCES `edu_lesson` (`id`) ON DELETE CASCADE,
+  CONSTRAINT `fk_lesson_order_transaction` FOREIGN KEY (`transaction_id`) REFERENCES `edu_transaction` (`id`) ON DELETE SET NULL
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='课节订单表（费用管理）';
 
 CREATE TABLE `classin_user` (
     `id`  bigint(20)   NOT NULL AUTO_INCREMENT     COMMENT 'ID',
@@ -299,14 +340,15 @@ CREATE TABLE `classin_user` (
     CONSTRAINT `fk_classin_user_institution` FOREIGN KEY (`classin_institution_id`) REFERENCES `edu_institution` (`id`)
 ) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='Classin用户表';
 
--- 学生课时账户表
+-- 通用账户表（支持学生、教师、代理商）
 CREATE TABLE `edu_account` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT 'ID',
-  `student_id` bigint(20) NOT NULL COMMENT '学生ID',
-  `student_name` varchar(50) DEFAULT NULL COMMENT '学生姓名（快照）',
+  `user_type` varchar(20) NOT NULL COMMENT '用户类型（student-学生 teacher-教师 agent-代理商 admin-管理员）',
+  `user_id` varchar(50) NOT NULL COMMENT '用户ID（学生ID/教师ID/代理商编码）',
+  `user_name` varchar(50) DEFAULT NULL COMMENT '用户姓名（快照）',
   `account_type` varchar(10) NOT NULL DEFAULT 'PAID'
-    COMMENT '账户类型（PAID:正常购买 GIFT:赠送课时 LEAVE:请假课时 FREEZE:冻结账户）',
-  `balance` decimal(10,2) NOT NULL DEFAULT 0 COMMENT '当前课时余额',
+    COMMENT '账户类型（PAID:正常购买 GIFT:赠送课时 LEAVE:请假课时 FREEZE:冻结账户 CLASSIN:教室账户）',
+  `balance` decimal(10,2) NOT NULL DEFAULT 0 COMMENT '当前余额（课时或金额）',
   `expire_date` date DEFAULT NULL COMMENT '到期日期（null 表示无限期）',
   `status` tinyint(1) UNSIGNED NOT NULL DEFAULT 1 COMMENT '状态（1：正常；0：禁用）',
   `remark` varchar(500) DEFAULT NULL COMMENT '备注',
@@ -315,21 +357,23 @@ CREATE TABLE `edu_account` (
   `create_user` bigint(20) NOT NULL COMMENT '创建人',
   `update_user` bigint(20) DEFAULT NULL COMMENT '修改人',
   PRIMARY KEY (`id`),
-  UNIQUE KEY `uk_student_account_type` (`student_id`, `account_type`),
-  INDEX `idx_expire_date` (`expire_date`),
-  CONSTRAINT `fk_account_student` FOREIGN KEY (`student_id`) REFERENCES `edu_student` (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='学生课时账户表';
+  UNIQUE KEY `uk_user_account_type` (`user_type`, `user_id`, `account_type`),
+  INDEX `idx_user_type_id` (`user_type`, `user_id`),
+  INDEX `idx_user_id` (`user_id`),
+  INDEX `idx_expire_date` (`expire_date`)
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='通用账户表（支持学生、教师、代理商）';
 
 CREATE TABLE `edu_transaction` (
   `id` bigint(20) NOT NULL AUTO_INCREMENT COMMENT 'ID',
-  `account_id` bigint(20) NOT NULL COMMENT '学生课时账户ID',
-  `student_id` bigint(20) NOT NULL COMMENT '学生ID',
-  `student_name` varchar(50) DEFAULT NULL COMMENT '学生姓名（快照）',
+  `account_id` bigint(20) NOT NULL COMMENT '账户ID',
+  `user_type` varchar(20) NOT NULL COMMENT '用户类型（student-学生 teacher-教师 agent-代理商 admin-管理员）',
+  `user_id` varchar(50) NOT NULL COMMENT '用户ID（学生ID/教师ID/代理商编码）',
+  `user_name` varchar(50) DEFAULT NULL COMMENT '用户姓名（快照）',
   `card_title` varchar(100) DEFAULT NULL COMMENT '购买的课包名称（快照）',
-  `trans_type` varchar(32) NOT NULL COMMENT '交易类型（bind:首次购买 recharge:续费充值 consume:消费扣课时 refund:退款 expire:到期清零 adjust:人工调整）',
+  `trans_type` varchar(32) NOT NULL COMMENT '交易类型（bind:首次购买 recharge:续费充值 consume:上课消费 refund:退款 expire:到期清零 adjust:人工调整 cancel:取消预约 agent_recharge:代理商充值 agent_consume:代理商消费 agent_refund:代理商退款）',
   `direction` char(1) NOT NULL DEFAULT 'C' COMMENT '借贷方向（C=Credit入账/增加余额, D=Debit出账/减少余额）',
-  `amount` decimal(10,2) NOT NULL DEFAULT 0 COMMENT '课时变动数量（始终为正数，direction 标明方向）',
-  `balance` decimal(10,2) NOT NULL DEFAULT 0 COMMENT '交易后课时余额快照',
+  `amount` decimal(10,2) NOT NULL DEFAULT 0 COMMENT '变动数量（始终为正数，direction 标明方向）',
+  `balance` decimal(10,2) NOT NULL DEFAULT 0 COMMENT '交易后余额快照',
   `cash_amount` decimal(10,2) DEFAULT NULL COMMENT '实际现金金额（购买/退款时）',
   `remark` varchar(500) DEFAULT NULL COMMENT '备注',
   `create_time` datetime DEFAULT CURRENT_TIMESTAMP COMMENT '创建时间',
@@ -340,10 +384,12 @@ CREATE TABLE `edu_transaction` (
   `operator_name` varchar(50) DEFAULT NULL COMMENT '操作人姓名',
   PRIMARY KEY (`id`),
   INDEX `idx_account_id` (`account_id`),
-  INDEX `idx_student_id` (`student_id`),
+  INDEX `idx_user_type_id` (`user_type`, `user_id`),
+  INDEX `idx_user_id` (`user_id`),
+  INDEX `idx_trans_type` (`trans_type`),
   INDEX `idx_create_time` (`create_time`),
   CONSTRAINT `fk_transaction_account` FOREIGN KEY (`account_id`) REFERENCES `edu_account` (`id`)
-) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='课时账户交易流水表';
+) ENGINE=InnoDB DEFAULT CHARSET=utf8mb4 COLLATE=utf8mb4_general_ci COMMENT='通用账户交易流水表（支持学生、教师、代理商）';
 
 -- 订单表
 CREATE TABLE `edu_order` (

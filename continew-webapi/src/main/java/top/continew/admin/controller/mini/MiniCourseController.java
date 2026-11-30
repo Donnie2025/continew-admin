@@ -339,14 +339,14 @@ public class MiniCourseController {
     }
 
     /**
-     * 为班级关联学生
+     * 更新班级学生关联（替换模式）
      *
      * @param req 班级学生关联请求参数
      */
-    @Operation(summary = "为班级关联学生", description = "班主任为班级关联上课学生")
+    @Operation(summary = "更新班级学生关联", description = "替换模式更新班级的学生列表，最小化ClassIn交互")
     @PostMapping("/student")
-    public void addStudentsToCourse(@Valid @RequestBody CourseStudentReq req) {
-        courseStudentService.addStudentsToCourse(req);
+    public void updateStudentsToCourse(@Valid @RequestBody CourseStudentReq req) {
+        courseStudentService.updateStudentsToCourse(req);
     }
 
     /**

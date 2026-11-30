@@ -202,6 +202,9 @@ public class OrderServiceImpl extends BaseServiceImpl<OrderMapper, OrderDO, Orde
         LocalDate now = LocalDate.now();
         LocalDate expireDate = null;
 
+        // 判断是首次绑卡还是续费充值（根据账户当前状态）
+        boolean isFirstBind = (account.getStatus() == 0);
+
         // 根据会员卡有效天数和账户当前过期时间计算新的过期时间
         if (card.getInitDays() != null && card.getInitDays() > 0) {
             LocalDate currentExpireDate = account.getExpireDate();
@@ -250,7 +253,8 @@ public class OrderServiceImpl extends BaseServiceImpl<OrderMapper, OrderDO, Orde
         transaction.setUserId(order.getUserId());
         transaction.setUserName(order.getUserName());
         transaction.setCardTitle(order.getCardTitle());
-        transaction.setTransType(TransactionTypeEnum.RECHARGE.getCode());
+        // 根据是否首次绑卡设置不同的交易类型
+        transaction.setTransType(isFirstBind ? TransactionTypeEnum.BIND.getCode() : TransactionTypeEnum.RECHARGE.getCode());
         transaction.setDirection(TransactionDirectionEnum.CREDIT.getCode());
 
         transaction.setAmount(rechargeAmount); // 充值金额

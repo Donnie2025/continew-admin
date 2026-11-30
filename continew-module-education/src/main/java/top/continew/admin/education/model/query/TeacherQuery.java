@@ -41,10 +41,9 @@ public class TeacherQuery implements Serializable {
     private static final long serialVersionUID = 1L;
 
     /**
-     * 教师姓名
+     * 教师姓名（或手机号，模糊搜索）
      */
-    @Schema(description = "教师姓名")
-    @Query(type = QueryType.EQ)
+    @Schema(description = "教师姓名（或手机号）")
     private String name;
 
     /**

@@ -47,7 +47,12 @@ public enum AccountTypeEnum {
     /**
      * 冻结账户
      */
-    FREEZE("FREEZE", "冻结账户");
+    FREEZE("FREEZE", "冻结账户"),
+
+    /**
+     * 教室账户（代理商）
+     */
+    CLASSIN("CLASSIN", "教室账户");
 
     /**
      * 账户类型编码（存入 DB）

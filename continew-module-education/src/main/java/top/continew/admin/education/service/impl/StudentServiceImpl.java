@@ -55,6 +55,7 @@ import top.continew.admin.education.util.InstitutionUtil;
 import top.continew.admin.education.client.ClassinClient;
 import top.continew.admin.education.model.entity.ClassinUserDO;
 import top.continew.admin.education.constant.ClassinConstants;
+import top.continew.admin.education.enums.TransactionTypeEnum;
 import top.continew.admin.education.enums.UserType;
 
 import top.continew.starter.extension.crud.model.query.PageQuery;
@@ -614,7 +615,7 @@ public class StudentServiceImpl extends BaseServiceImpl<StudentMapper, StudentDO
             // 充值增加
             newBalance = balanceBefore.add(req.getAmount());
             direction = "C"; // Credit 入账
-            transType = "adjust"; // 人工调整
+            transType = TransactionTypeEnum.RECHARGE.getCode(); // 充值类型
         } else {
             // 扣费减少
             if (balanceBefore.compareTo(req.getAmount()) < 0) {
@@ -622,7 +623,7 @@ public class StudentServiceImpl extends BaseServiceImpl<StudentMapper, StudentDO
             }
             newBalance = balanceBefore.subtract(req.getAmount());
             direction = "D"; // Debit 出账
-            transType = "adjust"; // 人工调整
+            transType = TransactionTypeEnum.ADJUST.getCode(); // 扣费类型
         }
 
         // 6. 更新账户余额
@@ -678,7 +679,7 @@ public class StudentServiceImpl extends BaseServiceImpl<StudentMapper, StudentDO
 
         // 用户信息
         resp.setUserType(transaction.getUserType());
-        resp.setUserId(transaction.getUserId());
+        resp.setUserId(String.valueOf(transaction.getUserId()));
         resp.setUserName(transaction.getUserName());
 
         // 卡片信息

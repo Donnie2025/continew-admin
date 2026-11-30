@@ -160,7 +160,6 @@ public class TeacherServiceImpl extends BaseServiceImpl<TeacherMapper, TeacherDO
 
         LambdaQueryWrapper<TeacherDO> queryWrapper = new LambdaQueryWrapper<TeacherDO>()
             .eq(TeacherDO::getStatus, DisEnableStatusEnum.ENABLE.getValue())
-            .eq(TeacherDO::getIsShow, 1)
             .and(wrapper -> wrapper.like(TeacherDO::getName, keyword).or().like(TeacherDO::getPhone, keyword))
             .orderByDesc(TeacherDO::getSort)
             .orderByDesc(TeacherDO::getCreateTime)
@@ -171,7 +170,23 @@ public class TeacherServiceImpl extends BaseServiceImpl<TeacherMapper, TeacherDO
 
     @Override
     protected QueryWrapper<TeacherDO> buildQueryWrapper(TeacherQuery query) {
+        // 暂存 name 字段，避免被父类方法处理
+        String name = query.getName();
+        query.setName(null);
+
+        // 调用父类方法构建查询条件（此时 name 为 null，不会被处理）
         QueryWrapper<TeacherDO> queryWrapper = super.buildQueryWrapper(query);
+
+        // 恢复 name 字段
+        query.setName(name);
+
+        // 如果有关键字（姓名或手机号），添加 OR 条件模糊匹配
+        if (StrUtil.isNotBlank(name)) {
+            queryWrapper.and(w -> w.like("name", name)
+                                  .or()
+                                  .like("phone", name));
+        }
+
         // 添加默认排序：按sort字段降序排列（数字越大越靠前），如果sort相同则按create_time倒序
         queryWrapper.orderByDesc("sort").orderByDesc("create_time");
         return queryWrapper;

@@ -16,8 +16,14 @@
 
 package top.continew.admin.education.mapper;
 
+import org.apache.ibatis.annotations.Param;
+import org.apache.ibatis.annotations.Select;
 import top.continew.starter.data.mp.base.BaseMapper;
 import top.continew.admin.education.model.entity.LessonDO;
+
+import java.time.LocalDate;
+import java.util.List;
+import java.util.Map;
 
 /**
  * 课堂 Mapper
@@ -25,4 +31,28 @@ import top.continew.admin.education.model.entity.LessonDO;
  * @author don
  * @since 2025/06/24 23:39
  */
-public interface LessonMapper extends BaseMapper<LessonDO> {}
+public interface LessonMapper extends BaseMapper<LessonDO> {
+
+    /**
+     * 统计指定教师在指定日期范围内的课程数量
+     *
+     * @param teacherNames 教师姓名列表
+     * @param startDate    开始日期
+     * @param endDate      结束日期
+     * @return 统计结果列表，每项包含 teacher_id, teacher_name, course_count
+     */
+    @Select("<script>" +
+            "SELECT teacher_id, teacher_name, COUNT(*) as course_count " +
+            "FROM edu_lesson " +
+            "WHERE teacher_name IN " +
+            "<foreach collection='teacherNames' item='name' open='(' separator=',' close=')'>" +
+            "#{name}" +
+            "</foreach> " +
+            "AND DATE(start_time) BETWEEN #{startDate} AND #{endDate} " +
+            "AND status = 1 " +
+            "GROUP BY teacher_id, teacher_name" +
+            "</script>")
+    List<Map<String, Object>> countLessonsByTeachers(@Param("teacherNames") List<String> teacherNames,
+                                                      @Param("startDate") LocalDate startDate,
+                                                      @Param("endDate") LocalDate endDate);
+}

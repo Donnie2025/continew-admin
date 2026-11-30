@@ -21,11 +21,16 @@ import com.baomidou.mybatisplus.core.conditions.query.LambdaQueryWrapper;
 import lombok.RequiredArgsConstructor;
 import lombok.extern.slf4j.Slf4j;
 import org.springframework.stereotype.Service;
+import org.springframework.transaction.annotation.Transactional;
 import top.continew.admin.common.context.UserContextHolder;
 import top.continew.admin.education.enums.AccountTypeEnum;
+import top.continew.admin.education.enums.TransactionDirectionEnum;
+import top.continew.admin.education.enums.TransactionTypeEnum;
 import top.continew.admin.education.enums.UserType;
 import top.continew.admin.education.mapper.AccountMapper;
+import top.continew.admin.education.mapper.TransactionMapper;
 import top.continew.admin.education.model.entity.AccountDO;
+import top.continew.admin.education.model.entity.TransactionDO;
 import top.continew.admin.education.model.resp.AccountResp;
 import top.continew.admin.education.service.AccountService;
 
@@ -47,6 +52,28 @@ import java.util.stream.Collectors;
 public class AccountServiceImpl implements AccountService {
 
     private final AccountMapper accountMapper;
+    private final TransactionMapper transactionMapper;
+    private final top.continew.admin.education.mapper.AgentMapper agentMapper;
+
+    /**
+     * 根据代理商编码获取代理商信息
+     */
+    private top.continew.admin.education.model.entity.AgentDO getAgentByCode(String agentCode) {
+        if (agentCode == null || agentCode.isEmpty()) {
+            throw new IllegalArgumentException("代理商编码不能为空");
+        }
+
+        LambdaQueryWrapper<top.continew.admin.education.model.entity.AgentDO> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(top.continew.admin.education.model.entity.AgentDO::getCode, agentCode)
+            .eq(top.continew.admin.education.model.entity.AgentDO::getStatus, 1)
+            .last("LIMIT 1");
+
+        top.continew.admin.education.model.entity.AgentDO agent = agentMapper.selectOne(wrapper);
+        if (agent == null) {
+            throw new IllegalArgumentException("代理商不存在或已禁用: " + agentCode);
+        }
+        return agent;
+    }
 
     @Override
     public Map<String, Object> getCurrentStudentAccountBalance() {
@@ -162,6 +189,128 @@ public class AccountServiceImpl implements AccountService {
         account.setBalance(BigDecimal.ZERO);
         account.setStatus(1);
         account.setRemark("系统自动创建的付费课时账户");
+        accountMapper.insert(account);
+        return account;
+    }
+
+    @Override
+    public Map<String, Object> getAgentBalance(String agentCode) {
+        Map<String, Object> result = new HashMap<>();
+        result.put("agentCode", agentCode);
+        result.put("balance", 0);
+        result.put("accountId", null);
+
+        try {
+            log.info("查询代理商账户余额: agentCode={}", agentCode);
+
+            // 获取代理商信息
+            top.continew.admin.education.model.entity.AgentDO agent = getAgentByCode(agentCode);
+
+            // 查询代理商 CLASSIN 账户
+            LambdaQueryWrapper<AccountDO> wrapper = new LambdaQueryWrapper<>();
+            wrapper.eq(AccountDO::getUserType, UserType.AGENT.getValue())
+                .eq(AccountDO::getUserId, agent.getId())
+                .eq(AccountDO::getAccountType, AccountTypeEnum.CLASSIN.getCode())
+                .eq(AccountDO::getStatus, 1)
+                .last("LIMIT 1");
+
+            AccountDO account = accountMapper.selectOne(wrapper);
+
+            if (account != null) {
+                result.put("accountId", account.getId());
+                result.put("balance", account.getBalance());
+                result.put("agentName", account.getUserName());
+                log.info("找到代理商账户: agentCode={}, agentId={}, accountId={}, balance={}",
+                    agentCode, agent.getId(), account.getId(), account.getBalance());
+            } else {
+                // 自动创建代理商账户
+                account = createAgentAccount(agentCode);
+                result.put("accountId", account.getId());
+                result.put("balance", BigDecimal.ZERO);
+                result.put("agentName", account.getUserName());
+                log.info("已为代理商创建账户: agentCode={}, agentId={}, accountId={}",
+                    agentCode, agent.getId(), account.getId());
+            }
+
+            return result;
+        } catch (Exception e) {
+            log.error("获取代理商账户余额失败: agentCode={}", agentCode, e);
+            return result;
+        }
+    }
+
+    @Override
+    @Transactional(rollbackFor = Exception.class)
+    public Map<String, Object> rechargeAgent(String agentCode, BigDecimal amount, String remark) {
+        log.info("代理商充值: agentCode={}, amount={}", agentCode, amount);
+
+        // 获取代理商信息
+        top.continew.admin.education.model.entity.AgentDO agent = getAgentByCode(agentCode);
+        Long agentId = agent.getId();
+        String agentName = agent.getName();
+
+        // 获取或创建代理商账户
+        LambdaQueryWrapper<AccountDO> wrapper = new LambdaQueryWrapper<>();
+        wrapper.eq(AccountDO::getUserType, UserType.AGENT.getValue())
+            .eq(AccountDO::getUserId, agentCode)
+            .eq(AccountDO::getAccountType, AccountTypeEnum.CLASSIN.getCode())
+            .eq(AccountDO::getStatus, 1)
+            .last("LIMIT 1");
+
+        AccountDO account = accountMapper.selectOne(wrapper);
+        if (account == null) {
+            account = createAgentAccount(agentCode);
+        }
+
+        // 增加余额
+        BigDecimal newBalance = account.getBalance().add(amount);
+        account.setBalance(newBalance);
+        account.setUpdateUser(UserContextHolder.getUserId());
+        accountMapper.updateById(account);
+
+        // 创建交易记录
+        TransactionDO transaction = new TransactionDO();
+        transaction.setAccountId(account.getId());
+        transaction.setUserType(UserType.AGENT.getValue());
+        transaction.setUserId(agentId);
+        transaction.setUserName(agentName);
+        transaction.setTransType(TransactionTypeEnum.AGENT_RECHARGE.getCode());
+        transaction.setDirection(TransactionDirectionEnum.CREDIT.getCode());
+        transaction.setAmount(amount);
+        transaction.setBalance(newBalance);
+        transaction.setCashAmount(amount);
+        transaction.setRemark(remark != null ? remark : "管理员充值");
+        transaction.setCreateUser(UserContextHolder.getUserId());
+        transactionMapper.insert(transaction);
+
+        log.info("代理商充值成功: agentCode={}, agentId={}, amount={}, newBalance={}, transactionId={}",
+            agentCode, agentId, amount, newBalance, transaction.getId());
+
+        Map<String, Object> result = new HashMap<>();
+        result.put("agentCode", agentCode);
+        result.put("accountId", account.getId());
+        result.put("balanceAfter", newBalance);
+        result.put("transactionId", transaction.getId());
+
+        return result;
+    }
+
+    /**
+     * 创建代理商账户
+     */
+    private AccountDO createAgentAccount(String agentCode) {
+        // 获取代理商信息
+        top.continew.admin.education.model.entity.AgentDO agent = getAgentByCode(agentCode);
+
+        AccountDO account = new AccountDO();
+        account.setUserType(UserType.AGENT.getValue());
+        account.setUserId(agent.getId());
+        account.setUserName(agent.getName());
+        account.setAccountType(AccountTypeEnum.CLASSIN.getCode());
+        account.setBalance(BigDecimal.ZERO);
+        account.setStatus(1);
+        account.setRemark("系统自动创建的代理商教室账户");
+        account.setCreateUser(UserContextHolder.getUserId() != null ? UserContextHolder.getUserId() : 1L);
         accountMapper.insert(account);
         return account;
     }
